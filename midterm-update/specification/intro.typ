@@ -1,56 +1,52 @@
-#import "../specification/settings.typ": *
+#import "./settings.typ": *
+
+#let code-block = block.with(
+  width: 100%,
+  fill: rgb("#F6F8FA"),
+  stroke: 0.5pt + rgb("#D8DEE4"),
+  radius: 4pt,
+  inset: 10pt,
+  breakable: false,
+)
 
 #h1[Introduction]
 
-*#tk* extends a restricted fragment of NetKAT with schema types and explicit policy contracts. Schema types describe packet fields, their bit widths, and constraints on their values.
+Consider a policy that passes every ARP packet and passes an IPv4 packet only if its destination is `10.0.0.1`.
 
-The language has the following restrictions:
-
-+ Packet fields and their bit widths are declared through schema syntax.
-+ Each program begins with exactly one base schema declaration,
-  which fixes the packet structure for the entire program.
-  Additional schema declarations may define aliases, refinements,
-  or unions of existing schemas, while preserving this structure.
-+ Policies are defined through `let` bindings.
-  The final expression must reference a bound policy.
-+ Every policy binding must explicitly specify its input and output
-  schema types.
-
-The following is a simple example of #tk. The program classifies packets into two tenants according to their input ports. Each tenant is associated with a different VLAN identifier.
-
-#block(width: 100%, inset: 10pt, stroke: 0.5pt + black)[
+#code-block[
   ```text
-  schema Packet = {
-      port   : Bits[16]
-      tenant : Bits[2]
-      vlan   : Bits[12]
+  let eth_type    = &x[0..16] in
+  let ip_dst      = &x[16..48] in
+  let ipv4_filter = eth_type = 0x0800 in
+  let arp_filter  = eth_type = 0x0806 in
+  let allow_host  = ip_dst = 10.0.0.1 in
+
+  (arp_filter + ipv4_filter); allow_host
+  ```
+]
+
+The policy above tests the bits at `ip_dst` on every packet that survives the first stage, including ARP packets. As a result, it drops an ARP packet whenever those bits differ from `10.0.0.1`. The intended KATch² policy ends with `arp_filter + (ipv4_filter; allow_host)`.
+
+In KATch², a field name can identify a range of bits. Programmers must track which headers are present at each stage of a policy and which fields are meaningful for those headers.
+To alleviate this problem, we propose #lang, in which each policy declares the header it operates on. The `as` form lets a policy for an inner header be used within an enclosing packet type.
+
+#code-block[
+  ```text
+  packet Ethernet {
+    eth_type: bits[16]
   } in
-  schema TenantA = Packet & { tenant == 1 vlan == 100 } in
-  schema TenantB = Packet & { tenant == 2 vlan == 200 } in
-  schema Classified = TenantA | TenantB in
-
-  let classify : Packet -> Classified =
-      (port ~ 10; tenant := 1; vlan := 100)
-      +
-      (port ~ 20; tenant := 2; vlan := 200)
+  packet IPv4 {
+    ip_dst: ip4_addr
+    ip_src: ip4_addr
+  } in
+  let ipv4_filter : Ethernet = eth_type = 0x0800 in
+  let arp_filter  : Ethernet = eth_type = 0x0806 in
+  let allow_host  : IPv4     = ip_dst = 10.0.0.1 in
+  let main : Ethernet =
+    arp_filter + (ipv4_filter; (allow_host as Ethernet<IPv4>))
   in
-  classify
+  main
   ```
 ]
 
-After type checking, the example translates to the following untyped NetKAT program.
-
-#block(width: 100%, inset: 10pt, stroke: 0.5pt + black)[
-  ```text
-  let port   = &x[0..16] in
-  let tenant = &x[16..18] in
-  let vlan   = &x[18..30] in
-
-  let classify =
-      (port ~ 10; tenant := 1; vlan := 100)
-      +
-      (port ~ 20; tenant := 2; vlan := 200)
-  in
-  classify
-  ```
-]
+Replacing the body of `main` with `(arp_filter + ipv4_filter); allow_host` causes a type error. The body is checked at `Ethernet`, whereas `allow_host` expects `IPv4`. In the example, `arp_filter` passes ARP packets through. The `ipv4_filter` test selects IPv4 packets, and `as Ethernet<IPv4>` applies `allow_host` to their IPv4 header.

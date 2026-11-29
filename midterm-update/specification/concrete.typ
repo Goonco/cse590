@@ -1,31 +1,29 @@
 #import "./settings.typ": *
 
+#let nt(s) = box(raw("<") + text(fill: rgb("#0000ff"), raw(s)) + raw(">"))
+#let t(s) = box(raw("\"" + s + "\""))
+#let buttnot = box(text(fill: rgb("#ff0000"), raw("butnot")))
+#let alt = text(fill: rgb("#ff0000"), raw("|"))
+
 #h1[Concrete Syntax]
 
-#let nt(s) = box(
-  raw("<") + text(fill: rgb("#0000ff"), raw(s)) + raw(">"),
-)
-#let t(s) = box(raw("\"" + s + "\""))
-#let defop = $colon.double.eq$
-#let buttnot = box(text(fill: rgb("#ff0000"), raw("butnot")))
-
-#let declr(s) = $& #nt(s) && quad #defop quad$
+#let declr(s) = $& #nt(s) && quad colon.double.eq quad$
 #let cont = $& && quad quad$
-
-#let alt = text(fill: rgb("#ff0000"), raw("|"))
 
 #let rule(name, ..alternatives) = {
   let parts = ()
 
   for (i, alternative) in alternatives.pos().enumerate() {
-    parts.push(if i == 0 {
+    let part = if i == 0 {
       alternative
     } else {
-      box[#alt #alternative]
-    })
+      [#alt #alternative]
+    }
+
+    parts.push(box(part))
   }
 
-  (nt(name), defop, parts.join([ ]))
+  (nt(name), $colon.double.eq$, parts.join([ ]))
 }
 
 #let grammar-table(..rules) = block(
@@ -45,31 +43,30 @@
   )
 ]
 
-The concrete syntax of #tk is written in a variant of the extended Backus–Naur form (EBNF). The notation #nt("nt") denotes a nonterminal, and #t("t") denotes a terminal. We use #raw("?") for an optional element, and #raw("+") and #raw("*") for one or more and zero or more repetitions, respectively. We use #buttnot to exclude strings from a producible set, and the ellipsis $(dots.h)$ to omit obvious alternatives. The fragment specified here supports packet declarations, policy bindings, exact-match filters, modifications, union, and sequential composition.
+The concrete syntax of #lang is written in a variant of the extended Backus–Naur form (EBNF). The notation #nt("nt") denotes a nonterminal, and #t("t") denotes a terminal. We use #raw("?") for an optional element, and #raw("+") and #raw("*") for one or more and zero or more repetitions, respectively. We use #buttnot to exclude strings from a producible set, and the ellipsis $(dots.h)$ to omit obvious alternatives.
 
 #grammar-table(
-  rule("program", [#t("schema") #nt("id") #t("=") #t("{") #nt("field-decl")#raw("+") #t("}") #t("in") #nt("expr")]),
-
-  rule("expr", [#nt("id")], [#t("schema") #nt("id") #t("=") #nt("schema") #t("in") #nt("expr")], [#t("let") #nt(
-      "id",
-    ) #t(":") #nt("schema") #t("->") #nt("schema") #t("=") #nt("policy") #t("in") #nt("expr")]),
-
-  // [#t("{") #nt("field-decl")#raw("+") #t("}")],
-
   rule(
-    "schema",
+    "expr",
     [#nt("id")],
-    [#t("(") #nt("schema") #t(")")],
     [
-      #nt("schema") #t("&")
-      #t("{") #nt("field-binding")#raw("*") #t("}")
+      #t("let") #nt("id") #t(":") #nt("packet-type") #t("=") #nt("policy") #t("in") #nt("expr")
     ],
-    [#nt("schema") #t("|") #nt("schema")],
+    [
+      #t("packet") #nt("id") #t("{") #nt("field-decl")#raw("+") #t("}") #t("in") #nt("expr")
+    ],
   ),
 
-  rule("field-decl", [#nt("id") #t(":") #t("Bits") #t("[") #nt("number") #t("]")]),
+  rule(
+    "field-decl",
+    [#nt("id") #t(":") #nt("field-type")],
+  ),
 
-  rule("field-binding", [#nt("id") #t("==") #nt("field-val")]),
+  rule(
+    "field-type",
+    [#t("bits") #t("[") #nt("number") #t("]")],
+    [#t("ip4_addr")],
+  ),
 
   rule("field-val", [#nt("number")], [#nt("binary")], [#nt("hex")], [#nt("ipv4")]),
 
@@ -78,15 +75,18 @@ The concrete syntax of #tk is written in a variant of the extended Backus–Naur
     [#t("0")],
     [#t("1")],
     [#nt("id")],
-    [#nt("id") #t("~") #nt("field-val")],
+    [#nt("id") #t("=") #nt("field-val")],
     [#nt("id") #t(":=") #nt("field-val")],
     [#t("dup")],
-    [#t("(") #nt("policy") #t(")")],
     [#t("!") #nt("policy")],
-    [#nt("policy") #t("*")],
     [#nt("policy") #t(";") #nt("policy")],
     [#nt("policy") #t("+") #nt("policy")],
+    [#nt("policy") #t("*")],
+    [#t("(") #nt("policy") #t(")")],
+    [#nt("policy") #t("as") #nt("packet-type")],
   ),
+
+  rule("packet-type", [#nt("id")], [#nt("id")#t("<")#nt("packet-type")#t(">")]),
 )
 
 #grammar-table(
@@ -114,16 +114,21 @@ The concrete syntax of #tk is written in a variant of the extended Backus–Naur
 
   rule(
     "keyword",
-    [#t("schema")],
+    [#t("packet")],
     [#t("let")],
-    [#t("Bits")],
+    [#t("bits")],
+    [#t("ip4_addr")],
     [#t("in")],
     [#t("dup")],
+    [#t("as")],
   ),
 )
 
+A program ends with an identifier that refers to a policy bound by a typed `let`.
+
 #block(breakable: false)[
-  For policies, operator precedence and associativity are defined as follows. Higher precedence values indicate tighter binding. Parentheses override the default grouping.
+  For policies, operator precedence and associativity are defined as follows. Higher precedence values indicate tighter binding.
+  Parentheses override the default grouping.
 
   #align(center)[
     #table(
@@ -134,7 +139,7 @@ The concrete syntax of #tk is written in a variant of the extended Backus–Naur
 
       table.header([Operator], [Associativity], [Precedence]),
 
-      [#raw("*") (postfix)], [left], [4],
+      [#raw("*"), #raw("as") (postfix)], [left], [4],
       [#raw("!") (prefix)], [right], [3],
       [#raw(";")], [left], [2],
       [#raw("+")], [left], [1],

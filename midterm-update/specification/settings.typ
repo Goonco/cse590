@@ -3,7 +3,7 @@
 #let title = "Project Midterm Update"
 #let names = ("Matthew Song", "Theo Ma")
 #let emails = ("songkh@gmail.com", "jane@gmail.com")
-#let tk = "Typed NetKat"
+#let lang = "NetPacKAT"
 
 #let todo() = text(fill: red)[TODO]
 

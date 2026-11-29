@@ -6,7 +6,3 @@
 #include "./abstract.typ"
 #include "./type-systems.typ"
 
-
-
-
-
