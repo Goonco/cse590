@@ -50,3 +50,40 @@ To alleviate this problem, we propose #lang, in which each policy declares the h
 ]
 
 Replacing the body of `main` with `(arp_filter + ipv4_filter); allow_host` causes a type error. The body is checked at `Ethernet`, whereas `allow_host` expects `IPv4`. In the example, `arp_filter` passes ARP packets through. The `ipv4_filter` test selects IPv4 packets, and `as Ethernet<IPv4>` applies `allow_host` to their IPv4 header.
+
+#code-block[
+  ```text
+  packet Ethernet {
+    eth_type: bits[16]
+  } in
+  packet IPv4 {
+    ip_dst: ip4_addr
+    ip_src: ip4_addr
+  } in
+  let ipv4_filter : Ethernet = eth_type = 0x0800 in
+  let arp_filter  : Ethernet = eth_type = 0x0806 in
+  let allow_host  : IPv4     = ip_dst = 10.0.0.1 in
+  let main : Ethernet =
+    arp_filter + (ipv4_filter; (allow_host as Ethernet<IPv4>))
+  in
+  main
+  ```
+]
+
+#code-block[
+  ```text
+  let eth_type_0     = &x[0..16] in
+  let ip_dst_at_0  = &x[0..32] in
+  let ip_src_at_0  = &x[32..64] in
+
+  let ipv4_filter      = eth_type_0 ~ 0x0800 in
+  let arp_filter       = eth_type_0 ~ 0x0806 in
+  let allow_host       = ip_dst_at_0 ~ 10.0.0.1 in
+
+  let ip_dst_at_16 = &x[16..48] in
+  let ip_src_at_16 = &x[48..80] in
+  let allow_host_at_16 = ip_dst_at_16 ~ 10.0.0.1 in
+  let main = arp_filter + (ipv4_filter; allow_host_at_16) in
+  main
+  ```
+]
