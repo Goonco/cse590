@@ -1,0 +1,342 @@
+% CSE 590 final project report template, Fall 2026: PACMPL format
+% (acmart, acmsmall), the same as the proposal and midterm update templates.
+% Build: latexmk -pdf main.tex
+% Citations go in references.bib; cite with \citet{key} or \citep{key}.
+
+\documentclass[acmsmall,screen,nonacm]{acmart}
+
+\usepackage{ebproof}
+\usepackage{stmaryrd}
+
+\def\concat{+\!\!+}
+
+\citestyle{acmauthoryear}
+
+\begin{document}
+
+\title{Typed NetKAT}
+
+% One \author block per group member (up to three).
+\author{Theo Ma}
+\affiliation{%
+  \institution{University of Michigan}
+  \city{Ann Arbor}
+  \country{USA}}
+\email{them@umich.edu}
+
+\author{Matthew Song}
+\affiliation{%
+  \institution{University of Michigan}
+  \city{Ann Arbor}
+  \country{USA}}
+\email{songkh@umich.edu}
+
+\begin{abstract}
+An Ethernet network carries packets with different header layouts.
+For example, an IPv4 destination and the target protocol address in
+an ARP request can name the same host but play different roles.
+Standard NetKAT gives every packet the same set of fields, leaving
+the programmer to encode which fields apply to each protocol.
+We present Typed NetKAT, a design that represents Ethernet payloads
+as named records and lets a policy operate on one record at a time.
+We give a typing rule and packet-history semantics for this operation,
+show how to distinguish IPv4 and ARP traffic, and describe how a
+compiler can track field locations across nested headers.
+
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+Consider a network operator tracking traffic for \texttt{10.0.0.1}.
+An ARP request asks which hardware address corresponds to that IP
+address~\citep{plummer1982arp}. An IPv4 packet destined for
+\texttt{10.0.0.1} carries traffic to the host. A reachability query
+that counts both as IPv4 traffic could mistake an attempt to resolve
+an address for a packet sent to that address.
+
+Standard NetKAT can express both queries. One encoding gives every
+packet an EtherType, an IPv4 destination, and an ARP target address.
+Under this encoding, even an ARP request has a value in the IPv4
+destination field. A policy that tests only that field can therefore
+select an ARP request. The programmer must pair the address test with
+the appropriate protocol test and maintain that convention across
+composed policies.
+
+Typed NetKAT separates two questions. Which fields can a policy use
+once it selects a header? What establishes that the packet contains
+that header?
+
+Our original proposal aimed to answer both questions with a refinement
+type system that tracked relationships among fields across tests,
+modifications, and policy composition. We narrowed the design to the
+first question. A packet declaration determines the fields available
+to a policy. A new operation, which we call \emph{focus}, lets a policy
+work on a nested packet in its own field context. The programmer supplies
+the test that justifies interpreting the payload as that packet type.
+
+\section{Background}
+Software-defined networking separates the control plane from the data
+plane. Interfaces such as OpenFlow expose switch-level forwarding
+rules~\citep{mckeown2008openflow}. Frenetic lets applications compose
+higher-level policies and delegates rule generation and management to
+the system~\citep{foster2011frenetic}. Its frontends share a NetKAT
+policy representation that the compiler translates into OpenFlow
+rules~\citep{freneticsoftware,smolka2015compiler}.
+
+NetKAT models a packet as a record over a finite set of fields and
+a packet history as a nonempty list with the current packet at its
+head~\citep{anderson2014netkat}. A policy maps a history to a set of
+histories. A successful test returns the input history, a failed test
+returns the empty set, and an assignment updates the current packet.
+The identity policy $1$ accepts its input unchanged. Union $p+q$
+collects the results of both policies, sequential composition $p;q$
+runs $q$ on each result of $p$, and $p^*$ permits zero or more
+iterations of $p$.
+
+\section{Tracking IPv4 and ARP Traffic}
+We model an Ethernet frame as a shared outer record. Its
+\texttt{ethtype} field distinguishes IPv4 (\texttt{0x0800}) from
+ARP (\texttt{0x0806})~\citep{ianaether}. The payload field
+\texttt{data} has type \texttt{any} so the same Ethernet policy can
+process both kinds of traffic.
+
+The following declarations show only the fields needed for the
+queries. We restrict ARP to address resolution for IPv4 over Ethernet,
+so the target protocol address has type \texttt{ip4\_addr}.
+\begin{verbatim}
+packet Ethernet { ethtype: bits[16]  data: any }
+packet IPv4     { src_ip: ip4_addr   dst_ip: ip4_addr }
+packet ARP      { op: bits[16]       target_ip: ip4_addr }
+\end{verbatim}
+
+We can now define two filters on the same stream of Ethernet frames.
+The first selects IPv4 traffic destined for the host. The second
+selects ARP requests for its address, using operation code 1 for
+a request~\citep{plummer1982arp}.
+\begin{verbatim}
+let to_host: Ethernet =
+  ethtype = 0x0800; data as IPv4 { dst_ip = 10.0.0.1 } in
+let asks_for_host: Ethernet =
+  ethtype = 0x0806; data as ARP { op = 1; target_ip = 10.0.0.1 } in
+to_host + asks_for_host
+\end{verbatim}
+The union selects either kind of traffic. Each branch returns the
+whole frame, so a subsequent policy can still test the EtherType or
+forward the frame. To track IPv4 reachability alone, we use
+\texttt{to\_host} without the ARP branch.
+
+A conventional IPv4 firewall is another example of the same syntax.
+Inside the IPv4 focus, a policy can test
+\verb|src_ip ~ 10.0.0.0/24| to restrict the source subnet.
+Standard NetKAT already supports such filtering.
+
+\section{Typing and Semantics of Focus}
+Our design draws on records and subtyping in the simply typed lambda
+calculus~\citep{pierce2002}. We extend the core policy grammar of
+\citet{anderson2014netkat} with one construct: the focus operation.
+\[
+  p ::= \cdots \mid f\ \mathsf{as}\ T\ \{p\}
+\]
+The operation interprets field $f$ as a packet of named type $T$ and
+runs $p$ on that packet. We use $N$ for a packet type name and $n$ for
+a bit width.
+\[ \tau ::= \ \mathtt{bits}_n\ |\ \mathtt{ip4\_addr}\ |\ \mathtt{MAC\_addr}\ |\ N\ |\ N \to N\ |\ \mathtt{any} \]
+where $N$ is a named packet type.
+
+
+The name context $\Sigma$ maps each packet name to its field declarations.
+The field context $\Gamma$ lists the fields available to the current policy.
+\[
+  \Gamma ::= \cdot \mid \Gamma, f:\tau
+  \qquad \Sigma(N)=\{f_1:\tau_1,\ldots,f_k:\tau_k\}
+\]
+A policy on $N$ has type $N\to N$ because the operations preserve the packet's declared type.
+
+\subsection{Type Rules}
+
+We define the following syntactic type rules.
+
+\[
+  \begin{prooftree}
+    \infer0[\textsc{T-Pass}]{\Gamma \vdash \mathtt{1}: \tau \to \tau}
+  \end{prooftree}
+  \qquad
+  \begin{prooftree}
+    \infer0[\textsc{T-Drop}]{\Gamma \vdash \mathtt{0}: \tau \to \tau}
+  \end{prooftree}
+\]
+\[
+\begin{prooftree}
+  \hypo {\Gamma \vdash f: \tau'}
+  \hypo {\Gamma \vdash n: \tau'}
+  \infer2[\textsc{T-Test}] {\Gamma \vdash f = n: \tau \to \tau}
+\end{prooftree}
+\qquad
+\begin{prooftree}
+  \hypo {\Gamma \vdash f: \tau'}
+  \hypo {\Gamma \vdash n: \tau'}
+  \infer2[\textsc{T-Assign}]{\Gamma \vdash f \gets n: \tau \to \tau}
+\end{prooftree}
+\]
+\[
+\begin{prooftree}
+  \hypo{\Gamma \vdash p: \tau \to \tau}
+  \hypo{\Gamma \vdash q: \tau \to \tau}
+  \infer2[\textsc{T-Plus}]{\Gamma \vdash p+q: \tau \to \tau}
+\end{prooftree}
+\qquad
+\begin{prooftree}
+  \hypo{\Gamma \vdash p: \tau \to \tau}
+  \hypo{\Gamma \vdash q: \tau\to\tau}
+  \infer2[\textsc{T-Seq}]{\Gamma \vdash p \cdot q: \tau \to \tau}
+\end{prooftree}
+\]
+\[
+\begin{prooftree}
+  \hypo {\Gamma \vdash a: \tau \to \tau}
+  \infer1[\textsc{T-Neg}]{\Gamma \vdash \neg a: \tau \to \tau}
+\end{prooftree}
+\qquad
+\begin{prooftree}
+  \hypo{\Gamma \vdash p: \tau \to \tau}
+  \infer1[\textsc{T-Star}]{\Gamma \vdash p^*: \tau \to \tau}
+\end{prooftree}
+\]
+\[
+\begin{prooftree}
+  \infer0[\textsc{T-Dup}]{\Gamma \vdash \textsf{dup}: \tau \to \tau}
+\end{prooftree}
+\qquad
+\begin{prooftree}
+  \hypo{\Gamma \vdash f: \tau'}
+  \hypo{\Sigma(\textsf{T}) \vdash p: \textsf{T} \to \textsf{T}}
+  \hypo{\mathsf{T} <: \tau'}
+  \infer3[\textsc{T-Focus}]{\Gamma \vdash f \textsf{ as T } \{ p \}: \tau \to \tau}
+\end{prooftree}
+\]
+
+The \textsc{T-Focus} rule is the most interesting. The inner policy $p$ sees the fields of \textsf{T}. For example, if an Ethernet packet contains an IPv4 packet, we could write
+\[
+  \textsf{data as IPv4 } \{ p \}
+\]
+to run policy $p$, which expects an \textsf{IPv4} packet, on the \textsf{data} field of the Ethernet packet.
+
+\subsection{Packet histories}
+Write $pk::h$ for a current packet $pk$ followed by its earlier history
+$h$, and $\langle\rangle$ for the empty list. Focus first evaluates $p$
+on the field alone. For each resulting history $h'$, it reconstructs
+one outer packet per entry in $h'$ and appends the original tail $h$.
+\[ \llbracket f \textsf{ as T } \{ p \} \rrbracket\ (pk::h) = \bigcup_{h' \in \llbracket p \rrbracket(pk.f::\langle\rangle) } \{ [pk[f := x]\ |\ x \in h'] \concat h \} \]
+
+$\concat$ is the concatenation operator defined recursively as
+\[ (x::xs) \concat ys = x :: (xs \concat ys) \qquad \langle\rangle \concat ys = ys. \]
+
+
+The list comprehension preserves the order of $h'$. A failed
+address test yields no inner histories. A successful test yields
+the original payload, so reconstructing the frame preserves its
+EtherType and all earlier history entries.
+
+\section{Compiling Nested Headers}
+The proposal assumed we could erase type annotations to obtain standard
+NetKAT. A fixed mapping from field names to packet bits breaks down
+under encapsulation. For example, a VXLAN tunnel can place an Ethernet
+frame inside another Ethernet frame. Both headers have a
+\texttt{src\_mac} field, and a write to the inner address must leave the
+outer address intact.
+
+We considered building a separate verifier or requiring explicit
+payload parameters such as \texttt{Ethernet<IPv4<any>>}. To retain
+the existing NetKAT backend and keep layout details out of policies,
+we chose a design in which the compiler tracks an implicit bit offset
+for each header. The following declaration illustrates the internal
+representation.
+\begin{verbatim}
+packet Ethernet<offset> {
+  src_mac: bits[48]
+  dst_mac: bits[48]
+  ethtype: bits[16]
+  data:    any<offset+112>
+}
+\end{verbatim}
+
+
+The two 48-bit addresses and the 16-bit protocol field occupy 112 bits.
+For an Ethernet header starting at bit zero, focusing on \texttt{data}
+as \texttt{IPv4} therefore places the IPv4 header at bit 112.
+Offsets for fields within that header are relative to this position.
+The design permits at most one \texttt{any} field per packet type.
+
+% TODO: Describe the implemented checker and compiler, including supported syntax.
+% TODO: Add any completed soundness and semantic preservation arguments.
+\section{Evaluation}
+\subsection{Distinguishing protocol-specific queries}
+Table~\ref{tab:filters} gives the expected results of applying the
+two filters independently. The first two inputs contain the same
+address in different headers. The third shows why the ARP branch
+also tests the operation code.
+\begin{table}[ht]
+\caption{Expected filter results for frames mentioning \texttt{10.0.0.1}.}
+\label{tab:filters}
+\centering
+\begin{tabular}{lll}
+\toprule
+Input & \texttt{to\_host} & \texttt{asks\_for\_host} \\
+\midrule
+IPv4 destination \texttt{10.0.0.1} & Accept & Drop \\
+ARP request targeting \texttt{10.0.0.1} & Drop & Accept \\
+ARP reply targeting \texttt{10.0.0.1} & Drop & Drop \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two changes to the ARP branch illustrate the boundary of static
+checking. Replacing \texttt{target\_ip} with \texttt{dst\_ip}
+introduces an undeclared field in the ARP context. Removing the
+EtherType test leaves the focus rule's premises unchanged because
+\texttt{data} still has type \texttt{any}. The programmer must
+therefore ensure that the selected interpretation matches the frame.
+
+\subsection{Planned validation}
+We proposed testing whether the same typing rules handle several
+user-defined schemas, whether the checker distinguishes valid policies
+from invalid field accesses and compositions, and whether translated
+policies preserve packet histories. The nested Ethernet example gives
+a specific test for the last question. Updating an inner address should
+preserve the outer address after translation.
+% TODO: Replace the plan with actual cases, outcomes, and deviations.
+
+\section{Related Work}
+NetKAT's equational theory and coalgebraic decision procedures support
+reasoning about policy behavior~\citep{anderson2014netkat,foster2015coalgebraic}.
+For example, an operator can specify a reachability property to check
+whether traffic can reach a host. Typed NetKAT addresses a separate
+question during policy construction, namely whether a policy uses
+fields available in its declared packet context.
+
+Frenetic provides a predefined set of fields and handles selected
+protocol prerequisites when generating OpenFlow matches~\citep{freneticsoftware}.
+Typed NetKAT places field declarations in the policy language so that
+the same focus rule can apply to user-defined packet types.
+
+\section{Conclusion and Future Work}
+A network carrying both IPv4 and ARP traffic needs to distinguish
+packets sent to an address from requests to resolve it. Named records
+make this distinction explicit in the fields available to each policy.
+The enclosing Ethernet policy still supplies the protocol test. Nested headers also show why a
+translation must retain layout information until it resolves field
+accesses. A future extension could use dependent types to connect
+the value of \texttt{ethtype} to the permitted interpretation of
+\texttt{data}, bringing protocol checks into the type system.
+
+\section{Collaboration and AI Disclosure}
+We used ChatGPT for drafting, translation, and language revision.
+We used Codex to prepare this report draft from our proposal and
+midterm update.
+% TODO: Specify each author's contributions, outside collaborators, and other AI use.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}
