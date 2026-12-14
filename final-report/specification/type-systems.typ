@@ -1,7 +1,7 @@
-#import "../specification/settings.typ": *
+#import "./settings.typ": *
 
 #let wf = math.op(math.upright(math.sans("WF")))
-#let test = math.op(math.upright(math.sans("Test")))
+#let predicate = math.op(math.upright(math.sans("predicate")))
 #let fields = math.op(math.upright(math.sans("fields")))
 #let lookup = math.op(math.upright(math.sans("lookup")))
 
@@ -59,7 +59,7 @@ where
 $
   Theta' =
   cases(
-    Theta union lr(\{x\}) & quad test_Theta (rho),
+    Theta union lr(\{x\}) & quad predicate_Theta (rho),
     Theta without lr(\{x\}) & quad "otherwise".
   )
 $
@@ -132,12 +132,12 @@ $
 A named simple packet type $x$ is well formed if $Sigma(x)$ is a well-formed schema. A nested simple packet type $x lr(⟨ sigma ⟩)$ requires both $x$ and $sigma$ to be well formed and their field-name sets to be disjoint.
 
 $
-  frac(Sigma(x) = s quad wf(s), wf_Sigma(x))
+  frac(Sigma(x) = s quad wf(s), wf_Sigma (x))
   quad quad
   frac(
-    wf_Sigma(x) quad wf_Sigma(sigma) quad
-    fields_Sigma(x) ∩ fields_Sigma(sigma) = ∅,
-    wf_Sigma(x lr(⟨ sigma ⟩)),
+    wf_Sigma (x) quad wf_Sigma (sigma) quad
+    fields_Sigma (x) ∩ fields_Sigma (sigma) = ∅,
+    wf_Sigma (x lr(⟨ sigma ⟩)),
   )
 $
 
@@ -211,7 +211,7 @@ $
 
 #h3[Predicate Classification]
 
-The judgment $test_Theta (rho)$ states that policy $rho$ is syntactically classified as a predicate under the predicate environment $Theta$.
+The judgment $predicate_Theta (rho)$ states that policy $rho$ is syntactically classified as a predicate under the predicate environment $Theta$.
 
 A predicate either drops the input packet or passes it through unchanged. Negation $!rho$ requires a predicate because it swaps these two outcomes.
 
@@ -223,19 +223,19 @@ A predicate either drops the input packet or passes it through unchanged. Negati
   #block(width: 70%, breakable: false)[
     #set par(leading: 4em)
 
-    #predicate-rule([], $test_Theta (f = v)$)
-    #predicate-rule($c in lr(\{0, 1\})$, $test_Theta (c)$)
-    #predicate-rule($test_Theta (rho)$, $test_Theta (!rho)$)
-    #predicate-rule($test_Theta (rho)$, $test_Theta (rho "as" tau)$)
+    #predicate-rule([], $predicate_Theta (f ~ v)$)
+    #predicate-rule($c in lr(\{0, 1\})$, $predicate_Theta (c)$)
+    #predicate-rule($predicate_Theta (rho)$, $predicate_Theta (!rho)$)
+    #predicate-rule($predicate_Theta (rho)$, $predicate_Theta (rho "as" tau)$)
     #predicate-rule(
-      $test_Theta (rho_1) quad test_Theta (rho_2)$,
-      $test_Theta (rho_1; rho_2)$,
+      $predicate_Theta (rho_1) quad predicate_Theta (rho_2)$,
+      $predicate_Theta (rho_1; rho_2)$,
     )
     #predicate-rule(
-      $test_Theta (rho_1) quad test_Theta (rho_2)$,
-      $test_Theta (rho_1 + rho_2)$,
+      $predicate_Theta (rho_1) quad predicate_Theta (rho_2)$,
+      $predicate_Theta (rho_1 + rho_2)$,
     )
-    #predicate-rule($x in Theta$, $test_Theta (x)$)
+    #predicate-rule($x in Theta$, $predicate_Theta (x)$)
   ]
 ]
 
@@ -289,7 +289,7 @@ A predicate either drops the input packet or passes it through unchanged. Negati
   #checking-rule(
     "PTest",
     (),
-    $Gamma tack.r f = v arrow.double.r (⊤, lr(\{f\}))$,
+    $Gamma tack.r f ~ v arrow.double.r (⊤, lr(\{f\}))$,
   )
   #checking-rule(
     "PAssign",
@@ -301,7 +301,7 @@ A predicate either drops the input packet or passes it through unchanged. Negati
     "PNeg",
     (
       $Gamma tack.r rho arrow.double.r (hat(tau), F)$,
-      $test_Theta (rho)$,
+      $predicate_Theta (rho)$,
     ),
     $Gamma tack.r !rho arrow.double.r (hat(tau), F)$,
   )

@@ -8,6 +8,5 @@
 #include "./abstract.typ"
 #pagebreak()
 #include "./type-systems.typ"
-// #pagebreak()
-// #include "./transpile.typ"
-
+#pagebreak()
+#include "./transpile.typ"

@@ -29,13 +29,13 @@ The abstract syntax of NetPacKAT is defined as follows:
 
     grid.cell(colspan: 5)[#v(0.3em)],
 
-    [*Simple Packet Types*], $bb(T)_"s" ∋ sigma$, $colon.double.eq$,
+    [*Simple Packet*], $bb(T)_"s" ∋ sigma$, $colon.double.eq$,
     $x$, tag("STName"),
     ..bar, $x lr(⟨ sigma ⟩)$, tag("STApp"),
 
     grid.cell(colspan: 5)[#v(0.3em)],
 
-    [*Packet Types*], $bb(T) ∋ tau$, $colon.double.eq$,
+    [*Packet*], $bb(T) ∋ tau$, $colon.double.eq$,
     $sigma_1 med "&" med dots.h med "&" med sigma_n quad (n >= 1)$,
     tag("TInter"),
 
@@ -45,7 +45,7 @@ The abstract syntax of NetPacKAT is defined as follows:
     $0$, tag("PDrop"),
     ..bar, $1$, tag("PId"),
     ..bar, $x$, tag("PVar"),
-    ..bar, $x = v$, tag("PTest"),
+    ..bar, $x ~ v$, tag("PTest"),
     ..bar, $x := v$, tag("PAssign"),
     ..bar, $text("dup")$, tag("PDup"),
     ..bar, $!rho$, tag("PNeg"),
@@ -56,7 +56,7 @@ The abstract syntax of NetPacKAT is defined as follows:
 
     grid.cell(colspan: 5)[#v(0.3em)],
 
-    [*Field Types*], $bb(B) ∋ beta$, $colon.double.eq$,
+    [*Field*], $bb(B) ∋ beta$, $colon.double.eq$,
     $op("Bit")(n)$, tag("BBit"),
     ..bar, $op("IPv4")$, tag("BIPv4"),
 

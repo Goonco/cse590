@@ -52,53 +52,53 @@ The concrete syntax of NetPacKAT is written in a variant of the extended Backusâ
     "expr",
     [#nt("id")],
     [
-      #t("let") #nt("id") #t(":") #nt("packet-type") #t("=") #nt("policy") #t("in") #nt("expr")
+      #t("let") #nt("id") #t(":") #nt("packet") #t("=") #nt("policy") #t("in") #nt("expr")
     ],
     [
-      #t("packet") #nt("id") #t("{") #nt("field-decl")#raw("+") #t("}") #t("in") #nt("expr")
+      #t("packet") #nt("id") #t("{") #nt("schema")#raw("+") #t("}") #t("in") #nt("expr")
     ],
   ),
 
   rule(
-    "field-decl",
-    [#nt("id") #t(":") #nt("field-type")],
+    "schema",
+    [#nt("id") #t(":") #nt("field")],
   ),
 
   rule(
-    "field-type",
+    "field",
     [#t("bits") #t("[") #nt("number") #t("]")],
     [#t("ip4_addr")],
   ),
 
-  rule("field-val", [#nt("number")], [#nt("binary")], [#nt("hex")], [#nt("ipv4")]),
+  rule("literal", [#nt("number")], [#nt("binary")], [#nt("hex")], [#nt("ipv4")]),
 
   rule(
     "policy",
     [#t("0")],
     [#t("1")],
     [#nt("id")],
-    [#nt("id") #t("=") #nt("field-val")],
-    [#nt("id") #t(":=") #nt("field-val")],
+    [#nt("id") #t("~") #nt("literal")],
+    [#nt("id") #t(":=") #nt("literal")],
     [#t("dup")],
     [#t("!") #nt("policy")],
     [#nt("policy") #t(";") #nt("policy")],
     [#nt("policy") #t("+") #nt("policy")],
     [#nt("policy") #t("*")],
     [#t("(") #nt("policy") #t(")")],
-    [#nt("policy") #t("as") #nt("packet-type")],
+    [#nt("policy") #t("as") #nt("packet")],
   ),
 
-  // Only top-level packet types can contain intersections.
+  // Only top-level packets can contain intersections.
   rule(
-    "packet-type",
-    [#nt("simple-packet-type")],
-    [#nt("simple-packet-type") #t("&") #nt("packet-type")],
+    "packet",
+    [#nt("simple-packet")],
+    [#nt("simple-packet") #t("&") #nt("packet")],
   ),
 
   rule(
-    "simple-packet-type",
+    "simple-packet",
     [#nt("id")],
-    [#nt("id")#t("<")#nt("simple-packet-type")#t(">")],
+    [#nt("id")#t("<")#nt("simple-packet")#t(">")],
   ),
 )
 
@@ -137,7 +137,7 @@ The concrete syntax of NetPacKAT is written in a variant of the extended Backusâ
   ),
 )
 
-A program ends with an identifier that refers to a policy bound by a typed `let`.
+A program ends with an identifier that refers to a policy bound by `let`.
 
 For policies, operator precedence and associativity are defined as follows. Higher precedence values indicate tighter binding. Parentheses override the default grouping.
 
