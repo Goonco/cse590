@@ -342,381 +342,96 @@ For every nonempty history $h$ satisfying the assumptions above,
 \]
 \end{theorem}
 
-\subsubsection{What must the compiler preserve?}
-Consider the Ethernet declaration from our running example, with a
-16-bit EtherType followed by the payload. Suppose the current frame
-$r$ carries an IPv4 packet $x$ with TTL 64, and the history contains
-one earlier frame $s$. Consider the policy
+\begin{proof}
+The premise of \textsc{T-Focus} runs a policy on a payload alone,
+whereas the compiled policy sees the enclosing packet and its history.
+We therefore strengthen the claim. Let $u$ and $v$ be arbitrary bit
+strings surrounding the current layout and let $k$ be an arbitrary
+tail of target packets. Define
 \[
- (\mathsf{ethtype}=\mathtt{0x0800})\cdot
- \mathsf{data}\ \mathsf{as}\ \mathsf{IPv4}\
- \{\mathsf{dup}\cdot(\mathsf{ttl}\gets 63)\}.
+ E_{\Gamma,u,v,k}(h) =
+ [\,u\,B_\Gamma(r)\,v \mid r\in h\,]\concat k,
 \]
-The guard succeeds on $r$. Write $x'=x[\mathsf{ttl}:=63]$ and
-$r'=r[\mathsf{data}:=x']$. The following table traces the unique
-history at each step of the source execution, with the current packet
-on the left.
-\begin{center}
-\begin{tabular}{ll}
-\toprule
-Operation & History \\
-\midrule
-Test the EtherType & $\langle r,s\rangle$ \\
-Enter the focus & $\langle x\rangle$ \\
-Duplicate the current payload & $\langle x,x\rangle$ \\
-Update the current TTL & $\langle x',x\rangle$ \\
-Reconstruct the frames and restore the tail & $\langle r',r,s\rangle$ \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-The target runs on whole frames throughout. In the IPv4 declaration,
-the fields before the TTL occupy $48+3+13=64$ bits. Adding the
-16 bits before the payload gives the compiled policy
-\[
- (x[0:16]=\mathtt{0x0800})\cdot\mathsf{dup}\cdot(x[80:88]\gets 63),
-\]
-where $x[i:j]$ denotes a slice of the current frame. Writing $B$ for
-the Ethernet encoding, the target histories after the guard are
-\[
-\begin{aligned}
- &\langle B(r),B(s)\rangle \\
- \xrightarrow{\mathsf{dup}}\quad
- &\langle B(r),B(r),B(s)\rangle \\
- \xrightarrow{x[80:88]\gets 63}\quad
- &\langle B(r'),B(r),B(s)\rangle.
-\end{aligned}
-\]
-Only the first copy changes. The second copy retains the old TTL,
-and the earlier frame $s$ appears exactly once. Even if $s$ carries
-an ARP packet, the inner policy never needs to interpret it as IPv4.
-This explains why the proof must distinguish the history produced
-inside a focus from the history that preceded it.
-
-\subsubsection{Strengthening the induction claim}
-Applying the theorem directly to the inner policy would tell us what
-happens when its input starts at bit zero and contains only the
-payload. In the example, the compiled policy starts at bit 16 and
-the input already has a second frame. To apply the induction hypothesis
-in this situation, we generalize the theorem in two ways.
-
-First, choose bit strings $u$ and $v$ for the bits before and after
-the packet on which the source policy operates. Write
-\[
- P_{\Gamma,u,v}(r)=u\,B_\Gamma(r)\,v
-\]
-for a single encoded packet with those surrounding bits, where
-juxtaposition denotes bit concatenation. The first bit of $r$ is
-at offset $n=|u|$. A suffix $v$ allows a fixed-width nested packet
-to be followed by other fields in the enclosing packet.
-
-Second, choose a history $k$ of earlier target packets. Define the
-history embedding $E=E_{\Gamma,u,v,k}$ recursively, abbreviating
-$P_{\Gamma,u,v}$ by $P$:
-\[
- E(\langle\rangle)=k,\qquad E(r::t)=P(r)::E(t).
-\]
-For example, $E(\langle r_1,r_2\rangle)=P(r_1)::P(r_2)::k$.
-The recursion reaches the empty list once, so it appends $k$ once
-regardless of how many packets the source policy produces. We use
-the empty list here to define the embedding of a tail. Policies
-themselves always receive a nonempty history.
-
-A policy returns a \emph{set} of histories. For a set $S$, define
-$E(S)=\{E(h)\mid h\in S\}$. Two identities follow immediately:
-\[
- E(\emptyset)=\emptyset,\qquad
- E\left(\bigcup_{i\in I}S_i\right)=\bigcup_{i\in I}E(S_i).
-\]
-Indeed, a history belongs to the left-hand union's image precisely
-when it equals $E(h)$ for some $h$ in at least one $S_i$.
-These identities let us reason about each possible output separately.
-
-\begin{proof}[Proof of soundness]
-We proceed by rule induction on the derivation of
-$\Gamma\vdash p:N\to N$. For each derivation we prove that for
-\emph{every} choice of $u,v,k$ forming valid target histories and
-every admissible input $h$, with $n=|u|$,
+where juxtaposition concatenates bits. Thus each entry receives the
+same surrounding bits, and the tail is appended once. Extend $E$ to
+sets by direct image. We prove by rule induction on the typing
+derivation that for every such embedding $E$, with $n=|u|$,
 \begin{equation}\label{eq:embedded-soundness}
  \llbracket C_{n,\Gamma}(p)\rrbracket(E(h))
  = E(\llbracket p\rrbracket(h)).
 \end{equation}
-The left side embeds the input and runs the compiled policy.
-The right side runs the source policy and embeds each result.
-We may therefore use the induction hypothesis for a premise with a
-different input history or different surrounding bits. Below, $C$
-abbreviates $C_{n,\Gamma}$ unless the offset or context changes.
 
-\paragraph{Case \textnormal{\textsc{T-Pass}}.}
-The compiler maps $1$ to $1$. Pass returns a singleton containing
-its input. Thus
-\[
- \llbracket C(1)\rrbracket(E(h))
- =\{E(h)\}=E(\{h\})=E(\llbracket 1\rrbracket(h)).
-\]
+\textsc{T-Pass} and \textsc{T-Drop}.
+Both sides yield $\{E(h)\}$ for pass and $\emptyset$ for drop.
 
-\paragraph{Case \textnormal{\textsc{T-Drop}}.}
-Drop produces no histories on either side:
-\[
- \llbracket C(0)\rrbracket(E(h))
- =\emptyset=E(\emptyset)=E(\llbracket 0\rrbracket(h)).
-\]
-In particular, dropping the input also discards the earlier history
-$k$. There is no output history to which $k$ could be appended.
+\textsc{T-Test} and \textsc{T-Assign}.
+Write $h=r::t$. By concatenation, the encoding of $f_i$ in
+$u\,B_\Gamma(r)\,v$ starts at $|u|+\sum_{j<i}s_j$ and occupies
+exactly $s_i$ bits. This is precisely the compiled slice.
+Injectivity makes the two tests succeed on the same inputs, and
+success preserves the history. Writing a value $w$ replaces just
+those bits, giving $u\,B_\Gamma(r[f_i:=w])\,v$.
+The rest of the history is unchanged, so the result is the singleton
+containing $E(r[f_i:=w]::t)$.
 
-\paragraph{Case \textnormal{\textsc{T-Test}}.}
-Let the test be $f_i=w$ and write $h=r::t$. Let $A$ and $D$ be the
-bits of $r$ before and after $f_i$, respectively. Write $b_i$ for
-the encoding of values of the field's type. The target head is
-\[
- P(r)=u\,A\,b_i(r.f_i)\,D\,v.
-\]
-The width of $A$ is the sum of the widths of the preceding fields.
-Consequently the first bit of $b_i(r.f_i)$ is at
-\[
- d=|u|+|A|=n+\sum_{j<i}s_j=\mathsf{base}_{n,\Gamma}(f_i).
-\]
-The compiler tests the $s_i$ bits starting at $d$. Since the typing
-premises give $w$ the type of $f_i$, both values use the same
-encoding. We obtain
-\[
- P(r)[d:d+s_i]=b_i(w)
- \quad\Longleftrightarrow\quad b_i(r.f_i)=b_i(w)
- \quad\Longleftrightarrow\quad r.f_i=w,
-\]
-where the last equivalence uses injectivity. If the equality holds,
-both sides of Equation~\eqref{eq:embedded-soundness} give $\{E(h)\}$.
-Otherwise both give $\emptyset$.
+\textsc{T-Dup}.
+For $h=r::t$, duplicating the head of $E(h)$ gives $E(r::r::t)$.
+In particular, $k$ still occurs only once.
 
-\paragraph{Case \textnormal{\textsc{T-Assign}}.}
-Use the same decomposition for $f_i\gets w$. The compiled assignment
-writes $b_i(w)$ to the slice located above. Since the replacement has
-width $s_i$, the bits following it stay in place. The new head is
-\[
- u\,A\,b_i(w)\,D\,v
- =u\,B_\Gamma(r[f_i:=w])\,v
- =P(r[f_i:=w]).
-\]
-The assignment acts only on the head, leaving $E(t)$ unchanged.
-It follows that
+\textsc{T-Plus}.
+Apply the two induction hypotheses to the branches and use that
+direct image distributes over union.
+
+\textsc{T-Seq}.
+Abbreviate $C_{n,\Gamma}$ by $C$. The induction hypothesis for $p$
+identifies the intermediate histories. Applying the hypothesis for
+$q$ to each such history gives
 \[
 \begin{aligned}
- \llbracket C(f_i\gets w)\rrbracket(E(r::t))
- &=\{P(r[f_i:=w])::E(t)\}\\
- &=E(\{r[f_i:=w]::t\})\\
- &=E(\llbracket f_i\gets w\rrbracket(r::t)).
+ \llbracket C(p)\cdot C(q)\rrbracket(E(h))
+ &= \bigcup_{h'\in\llbracket p\rrbracket(h)}
+       \llbracket C(q)\rrbracket(E(h')) \\
+ &= \bigcup_{h'\in\llbracket p\rrbracket(h)}
+       E(\llbracket q\rrbracket(h'))
+  = E(\llbracket p\cdot q\rrbracket(h)).
 \end{aligned}
 \]
 
-\paragraph{Case \textnormal{\textsc{T-Dup}}.}
-The target duplicates the entire encoded head. Expanding $E$ twice
-shows why this agrees with duplicating a source packet inside a focus:
-\[
-\begin{aligned}
- \llbracket C(\mathsf{dup})\rrbracket(E(r::t))
- &=\llbracket\mathsf{dup}\rrbracket(P(r)::E(t))\\
- &=\{P(r)::P(r)::E(t)\}\\
- &=\{E(r::r::t)\}\\
- &=E(\llbracket\mathsf{dup}\rrbracket(r::t)).
-\end{aligned}
-\]
-Both copies carry the same surrounding bits $u$ and $v$, while the
-previous tail $E(t)$ occurs once.
+\textsc{T-Neg}.
+A predicate either drops its input or returns it unchanged.
+The induction hypothesis equates success on $h$ with success on
+$E(h)$. Negation exchanges these two outcomes on both sides.
 
-\paragraph{Case \textnormal{\textsc{T-Plus}}.}
-The two premises give induction hypotheses for $p$ and $q$ on the
-same input. Choice takes the union of their results. Applying each
-hypothesis and then distributing the image over union gives
-\[
-\begin{aligned}
- \llbracket C(p+q)\rrbracket(E(h))
- &=\llbracket C(p)\rrbracket(E(h))\cup\llbracket C(q)\rrbracket(E(h))\\
- &=E(\llbracket p\rrbracket(h))\cup E(\llbracket q\rrbracket(h))\\
- &=E(\llbracket p\rrbracket(h)\cup\llbracket q\rrbracket(h))\\
- &=E(\llbracket p+q\rrbracket(h)).
-\end{aligned}
-\]
+\textsc{T-Star}.
+By induction on $m$, the claim holds for $m$ repetitions of $p$.
+Zero repetitions give pass. The step composes the result for $m$
+with the rule induction hypothesis for $p$ as in \textsc{T-Seq}.
+Taking the union over $m\geq 0$ proves the claim for $p^*$.
 
-\paragraph{Case \textnormal{\textsc{T-Seq}}.}
-For $p\cdot q$, the second policy runs on every history produced by
-the first. Let $S=\llbracket p\rrbracket(h)$. By the first induction
-hypothesis, the intermediate target histories are exactly
-$\llbracket C(p)\rrbracket(E(h))=E(S)$. Each therefore has the form
-$E(h')$ for some $h'\in S$. The second induction hypothesis applies
-to each $h'$, even if $p$ changed its head or length. Thus
+\textsc{T-Focus}.
+Let $h=r::t$, $\Gamma'=\Sigma(\mathsf{T})$, and split the head at
+the focused field as
+$B_\Gamma(r)=a\,B_{\Gamma'}(r.f_i)\,b$.
+The compiled offset is $n'=|ua|=\mathsf{base}_{n,\Gamma}(f_i)$.
+Choose the inner embedding $E'=E_{\Gamma',ua,bv,E(t)}$, using
+$E(\langle\rangle)=k$ when $t$ is empty. Then
+$E'(r.f_i::\langle\rangle)=E(h)$. By the compilation rule and the
+induction hypothesis for the inner policy $p$, the compiled focus yields
 \[
-\begin{aligned}
- \llbracket C(p\cdot q)\rrbracket(E(h))
- &=\bigcup_{g\in E(S)}\llbracket C(q)\rrbracket(g)\\
- &=\bigcup_{h'\in S}\llbracket C(q)\rrbracket(E(h'))\\
- &=\bigcup_{h'\in S}E(\llbracket q\rrbracket(h'))\\
- &=E\left(\bigcup_{h'\in S}\llbracket q\rrbracket(h')\right)\\
- &=E(\llbracket p\cdot q\rrbracket(h)).
-\end{aligned}
+ \llbracket C_{n',\Gamma'}(p)\rrbracket(E(h))
+ = \{E'(h') \mid h'\in
+     \llbracket p\rrbracket(r.f_i::\langle\rangle)\}.
 \]
-If $p$ drops its input, the unions are empty and $q$ never runs.
-
-\paragraph{Case \textnormal{\textsc{T-Neg}}.}
-Since $a$ is a predicate, it has exactly two possible outcomes.
-The induction hypothesis gives
-$\llbracket C(a)\rrbracket(E(h))=E(\llbracket a\rrbracket(h))$.
-We consider how negation acts in each case.
-\begin{itemize}
-\item If $\llbracket a\rrbracket(h)=\emptyset$, the compiled predicate
-also fails. Negating it returns $\{E(h)\}$, which is the image of
-the source result $\{h\}$ for $\neg a$.
-\item If $\llbracket a\rrbracket(h)=\{h\}$, the compiled predicate
-returns $\{E(h)\}$. Both negated predicates therefore drop their inputs.
-\end{itemize}
-These cases exhaust the possibilities because a successful predicate
-preserves its input.
-
-\paragraph{Case \textnormal{\textsc{T-Star}}.}
-The typing premise gives the induction hypothesis for one execution
-of $p$. To handle $p^*$, we first prove that for every natural number
-$m$,
+For every such $h'$, the surrounding bits $a,b$ come from the
+original head $r$. Expanding $E'$ therefore gives
 \[
- \llbracket C(p)^m\rrbracket(E(h))=E(\llbracket p^m\rrbracket(h)),
- \qquad p^0=1,\quad p^{m+1}=p^m\cdot p.
+ E'(h') = [\,ua\,B_{\Gamma'}(x)\,bv \mid x\in h'\,]\concat E(t)
+        = E([\,r[f_i:=x]\mid x\in h'\,]\concat t).
 \]
-We use a second induction, this time on $m$. For $m=0$, both
-policies are pass. For the step, assume the equality for $m$ and
-let $S_m=\llbracket p^m\rrbracket(h)$. The induction on $m$ gives
-$E(S_m)$ after the first $m$ executions. The rule induction
-hypothesis for $p$ then handles the last execution:
-\[
-\begin{aligned}
- \llbracket C(p)^{m+1}\rrbracket(E(h))
- &=\bigcup_{h'\in S_m}\llbracket C(p)\rrbracket(E(h'))\\
- &=\bigcup_{h'\in S_m}E(\llbracket p\rrbracket(h'))\\
- &=E(\llbracket p^{m+1}\rrbracket(h)).
-\end{aligned}
-\]
-This proves the equality for every finite repetition count. Star
-allows any such count, so taking their union gives
-\[
-\begin{aligned}
- \llbracket C(p^*)\rrbracket(E(h))
- &=\bigcup_{m\geq 0}\llbracket C(p)^m\rrbracket(E(h))\\
- &=E\left(\bigcup_{m\geq 0}\llbracket p^m\rrbracket(h)\right)
- =E(\llbracket p^*\rrbracket(h)).
-\end{aligned}
-\]
-
-\paragraph{Case \textnormal{\textsc{T-Focus}}.}
-Let $F=f_i\ \mathsf{as}\ \mathsf{T}\ \{p\}$ and $h=r::t$.
-The source evaluates $p$ on the one-element history
-$h_0=r.f_i::\langle\rangle$. The compiler emits only the inner
-policy, with a new offset and field context:
-\[
- C(F)=C_{n',\Gamma'}(p),\qquad
- n'=\mathsf{base}_{n,\Gamma}(f_i),\qquad
- \Gamma'=\Sigma(\mathsf{T}).
-\]
-We must explain how the target realizes both entry into the focus
-and reconstruction of the outer history without emitting instructions
-for either operation.
-
-\smallskip
-\noindent\emph{Step 1. Locate the inner packet.}
-By the layout assumption, we may split the current source encoding as
-\[
- B_\Gamma(r)=A\,B_{\Gamma'}(r.f_i)\,D,
-\]
-where $A$ contains the fields preceding $f_i$ and $D$ contains those
-following it. If $f_i$ has type $\mathtt{any}$, $D$ is empty.
-In either case the bits before the inner packet in the target are
-$uA$, so
-\[
- |uA|=|u|+|A|=n+\sum_{j<i}s_j=n'.
-\]
-This equality is why the compiler can enter a focus by changing
-the offset even when the payload width is unknown.
-
-\smallskip
-\noindent\emph{Step 2. Match the two input histories.}
-The inner packet has prefix $uA$ and suffix $Dv$. Everything after
-the current target head must be saved as the inner policy's tail.
-We therefore choose
-\[
- E'=E_{\Gamma',uA,Dv,E(t)}.
-\]
-The choice of $E(t)$ matters: it includes the encoded earlier source
-packets as well as the previously saved tail $k$. Expanding the
-definition on the one-element history gives
-\[
-\begin{aligned}
- E'(h_0)
- &=(uA\,B_{\Gamma'}(r.f_i)\,Dv)::E(t)\\
- &=(u\,B_\Gamma(r)\,v)::E(t)\\
- &=E(r::t)=E(h).
-\end{aligned}
-\]
-Thus the very same target history represents the entire outer input
-under $E$ and the isolated inner input under $E'$.
-
-\smallskip
-\noindent\emph{Step 3. Apply the rule induction hypothesis.}
-The policy premise of \textsc{T-Focus} is
-$\Gamma'\vdash p:\mathsf{T}\to\mathsf{T}$. Its induction hypothesis
-is quantified over all surrounding bits and tails, so we can
-instantiate it with $E'$ and $h_0$. Steps 1 and 2 give the required
-offset and input. Writing $S=\llbracket p\rrbracket(h_0)$, we obtain
-\[
-\begin{aligned}
- \llbracket C(F)\rrbracket(E(h))
- &=\llbracket C_{n',\Gamma'}(p)\rrbracket(E'(h_0))\\
- &=E'(\llbracket p\rrbracket(h_0))=E'(S).
-\end{aligned}
-\]
-
-\smallskip
-\noindent\emph{Step 4. Recover the outer packets.}
-For an inner output history $h'$, write
-\[
- R(h')=[\,r[f_i:=y]\mid y\in h'\,]\concat t.
-\]
-This is precisely the reconstruction performed by the source.
-Each inner output packet $y$ replaces only $f_i$, so
-\[
- B_\Gamma(r[f_i:=y])=A\,B_{\Gamma'}(y)\,D.
-\]
-Now expand the inner embedding, substitute this equality for each
-entry, and apply the definition of the outer embedding:
-\[
-\begin{aligned}
- E'(h')
- &=[\,uA\,B_{\Gamma'}(y)\,Dv\mid y\in h'\,]\concat E(t)\\
- &=[\,u\,B_\Gamma(r[f_i:=y])\,v\mid y\in h'\,]\concat E(t)\\
- &=E([\,r[f_i:=y]\mid y\in h'\,]\concat t)\\
- &=E(R(h')).
-\end{aligned}
-\]
-The third equality follows by unfolding $E$ once per entry of $h'$.
-Each entry receives the original outer fields. Once those entries
-are exhausted, the remaining history is exactly $E(t)$, regardless
-of how often the inner policy duplicated its head.
-
-\smallskip
-\noindent\emph{Step 5. Collect the results.}
-Applying Step 4 to every history from Step 3 yields
-\[
-\begin{aligned}
- \llbracket C(F)\rrbracket(E(h))
- &=\{E'(h')\mid h'\in S\}\\
- &=\{E(R(h'))\mid h'\in S\}\\
- &=E(\llbracket F\rrbracket(h)).
-\end{aligned}
-\]
-The last equality uses the source semantics of focus. It covers
-failure as well: if $S$ is empty, there are no frames to reconstruct
-and the result is empty. This completes the rule induction.
-
-\paragraph{Recovering the theorem.}
-Choose both surrounding bit strings to be empty and
-$k=\langle\rangle$. Then $n=0$, $P(r)=B_\Gamma(r)$, and $E$ simply
-encodes each packet of the history in order. Substituting these choices
-into Equation~\eqref{eq:embedded-soundness} gives the stated equality.
+This is exactly the reconstruction in the source semantics of focus,
+including when $p$ produces several entries through $\mathsf{dup}$.
+This completes the rule induction. Taking $u,v$ and $k$ empty in
+Equation~\eqref{eq:embedded-soundness} gives the theorem.
 \end{proof}
 
 \section{Evaluation}
