@@ -27,6 +27,8 @@
 }
 
 #let grammar-table(..rules) = block(
+  above: 1.5em,
+  below: 1.5em,
   width: 100%,
   inset: 10pt,
   stroke: 0.5pt + black,
@@ -43,7 +45,7 @@
   )
 ]
 
-The concrete syntax of #lang is written in a variant of the extended Backus–Naur form (EBNF). The notation #nt("nt") denotes a nonterminal, and #t("t") denotes a terminal. We use #raw("?") for an optional element, and #raw("+") and #raw("*") for one or more and zero or more repetitions, respectively. We use #buttnot to exclude strings from a producible set, and the ellipsis $(dots.h)$ to omit obvious alternatives.
+The concrete syntax of NetPacKAT is written in a variant of the extended Backus–Naur form (EBNF). The notation #nt("nt") denotes a nonterminal, and #t("t") denotes a terminal. We use #raw("?") for an optional element, and #raw("+") and #raw("*") for one or more and zero or more repetitions, respectively. We use #buttnot to exclude strings from a producible set, and the ellipsis $(dots.h)$ to omit obvious alternatives.
 
 #grammar-table(
   rule(
@@ -86,7 +88,18 @@ The concrete syntax of #lang is written in a variant of the extended Backus–Na
     [#nt("policy") #t("as") #nt("packet-type")],
   ),
 
-  rule("packet-type", [#nt("id")], [#nt("id")#t("<")#nt("packet-type")#t(">")]),
+  // Only top-level packet types can contain intersections.
+  rule(
+    "packet-type",
+    [#nt("simple-packet-type")],
+    [#nt("simple-packet-type") #t("&") #nt("packet-type")],
+  ),
+
+  rule(
+    "simple-packet-type",
+    [#nt("id")],
+    [#nt("id")#t("<")#nt("simple-packet-type")#t(">")],
+  ),
 )
 
 #grammar-table(
@@ -126,10 +139,9 @@ The concrete syntax of #lang is written in a variant of the extended Backus–Na
 
 A program ends with an identifier that refers to a policy bound by a typed `let`.
 
-#block(breakable: false)[
-  For policies, operator precedence and associativity are defined as follows. Higher precedence values indicate tighter binding.
-  Parentheses override the default grouping.
+For policies, operator precedence and associativity are defined as follows. Higher precedence values indicate tighter binding. Parentheses override the default grouping.
 
+#block(width: 100%, breakable: false, above: 1.5em, below: 1.5em)[
   #align(center)[
     #table(
       columns: 3,

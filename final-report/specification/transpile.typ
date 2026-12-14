@@ -1,7 +1,39 @@
 #import "./settings.typ": *
 #import "./type-systems.typ": wf
 
+#let subst = math.op(math.upright(math.sans("subst")))
+
 #h1[Transpile]
+
+#h3[Policy Variable Substitution]
+
+The function $subst_Delta (rho)$ substitutes
+the policy body $Delta(x)$ for each policy variable $x$
+occurring in $rho$.
+
+#let subst-rule(eq) = box(inset: (x: 0.55em), eq)
+
+#align(center)[
+  #block(width: 70%, breakable: false)[
+    #set par(leading: 2em)
+
+    #subst-rule(
+      $subst_Delta (a) = a
+      quad "where" a in lr(\{0, 1, f = v, f := v, "dup"\})$,
+    )
+    #subst-rule($subst_Delta (x) = Delta(x)$)
+    #subst-rule($subst_Delta (!rho) = !subst_Delta (rho)$)
+    #subst-rule($subst_Delta (rho^*) = lr((subst_Delta (rho)))^*$)
+    #subst-rule(
+      $subst_Delta (rho "as" tau) = subst_Delta (rho) "as" tau$,
+    )
+    #subst-rule(
+      $subst_Delta (rho_1 circle.stroked rho_2) =
+      subst_Delta (rho_1) circle.stroked subst_Delta (rho_2)
+      quad "where" circle.stroked in lr(\{";", +\})$,
+    )
+  ]
+]
 
 #h2[Iteration]
 
@@ -39,8 +71,8 @@ $
 
 $
   frac(
-    Lambda[X ↦ layout(r)] tack.r e ⇓ Lambda',
-    Lambda tack.r "packet" X thick r "in" e ⇓ Lambda',
+    Lambda[x ↦ layout(r)] tack.r e ⇓ Lambda',
+    Lambda tack.r "packet" x thick r "in" e ⇓ Lambda',
   )
   quad "C-Packet"
 $
@@ -65,7 +97,7 @@ $
 
 $
                            collectTypeVar(x) & = ∅ \
-   collectTypeVar("packet" X thick r "in" e) & = collectTypeVar(e) \
+   collectTypeVar("packet" x thick r "in" e) & = collectTypeVar(e) \
   collectTypeVar("let" x : tau = rho "in" e) & =
                                                lr(\{tau\}) ∪ collectTypeVar(rho) ∪ collectTypeVar(e)
 $
@@ -91,7 +123,7 @@ $
 #let register = $op("register")_Lambda$
 
 $
-  h_x = max lr(
+  w_x = max lr(
     \{
     t mid(|) lr(⟨0, s, t⟩) in op("ran")(Lambda(x)(0))
     \}
@@ -99,9 +131,9 @@ $
 $
 
 $
-              register(x)(b) & = Lambda(x)(b) \
-  register(x lr(⟨ tau ⟩))(b) & =
-                               Lambda(x)(b) ∪ register(tau)(b + h_x)
+                register(x)(b) & = Lambda(x)(b) \
+  register(x lr(⟨ sigma ⟩))(b) & =
+                                 Lambda(x)(b) ∪ register(sigma)(b + w_x)
 $
 
 $

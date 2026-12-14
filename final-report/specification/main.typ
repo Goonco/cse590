@@ -2,8 +2,12 @@
 #show: setup
 
 #include "./intro.typ"
+#pagebreak()
 #include "./concrete.typ"
+#pagebreak()
 #include "./abstract.typ"
+#pagebreak()
 #include "./type-systems.typ"
-#include "./transpile.typ"
+// #pagebreak()
+// #include "./transpile.typ"
 
