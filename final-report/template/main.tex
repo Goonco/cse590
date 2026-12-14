@@ -67,10 +67,7 @@ Typed NetKAT separates two questions. Which fields can a policy use
 once it selects a header? What establishes that the packet contains
 that header?
 
-Our original proposal aimed to answer both questions with a refinement
-type system that tracked relationships among fields across tests,
-modifications, and policy composition. We narrowed the design to the
-first question. A packet declaration determines the fields available
+The type system addresses the first question. A packet declaration determines the fields available
 to a policy. A new operation, which we call \emph{focus}, lets a policy
 work on a nested packet in its own field context. The programmer supplies
 the test that justifies interpreting the payload as that packet type.
@@ -238,38 +235,75 @@ address test yields no inner histories. A successful test yields
 the original payload, so reconstructing the frame preserves its
 EtherType and all earlier history entries.
 
-\section{Compiling Nested Headers}
-The proposal assumed we could erase type annotations to obtain standard
-NetKAT. A fixed mapping from field names to packet bits breaks down
-under encapsulation. For example, a VXLAN tunnel can place an Ethernet
-frame inside another Ethernet frame. Both headers have a
-\texttt{src\_mac} field, and a write to the inner address must leave the
-outer address intact.
+\section{Transpiling to Untyped NetKAT}
+In this section, we describe an algorithm to transpile the Typed NetKAT we present in this paper to \citet{anderson2014netkat}'s untyped NetKAT. The main challenge with this transpiling effort comes in handling nested packets.
 
-We considered building a separate verifier or requiring explicit
-payload parameters such as \texttt{Ethernet<IPv4<any>>}. To retain
-the existing NetKAT backend and keep layout details out of policies,
-we chose a design in which the compiler tracks an implicit bit offset
-for each header. The following declaration illustrates the internal
-representation.
+We model packets as a sequence of bits, where \texttt{x[i:j]} is a field represented by bits \texttt{i} through \texttt{j}, inclusive. For example, \texttt{x[0:8]} would refer to the first byte (first 8 bits) of the network packet, and the value of those 8 bits determines the value of the field.
+
+For each packet definition in our Typed NetKAT, we define an offset parameter. Let \textsf{offset} be this offset parameter. Let $s_i$ be the size of field $f_i$. Then the base offset for field $f_i$ is $\textsf{offset} + \sum_{j < i} s_j$. Field $f_i$ thus maps to
+\[ x\left[ \textsf{base} : \textsf{base} + s_i \right] \]
+in the untyped NetKAT.
+
+Let $\textsf{sizeof}_\Gamma (f_i) = s_i$ and $\textsf{base}_{n, \Gamma} (f_i) = n + \sum_{j < i} \textsf{sizeof} (f_j)$.
+
+For example, if we had an IPv4 header defined as
+
 \begin{verbatim}
-packet Ethernet<offset> {
-  src_mac: bits[48]
-  dst_mac: bits[48]
-  ethtype: bits[16]
-  data:    any<offset+112>
+packet IPv4 {
+  _: bits[48]
+  flags: bits[3]
+  _: bits[13]
+  ttl: bits[8]
+  protocol: bits[8]
+  _: bits[16]
+  src: ip4_addr
+  dst: ip4_addr
+  data: any
 }
 \end{verbatim}
 
+the \texttt{src} field would map to
+\(x[\textsf{offset} + 96 : \textsf{offset} + 128]\).
+We can use the \texttt{\_} field to add padding bits we don't wish to model,
+aligning the bit offsets with the IEEE packet header definition. 
 
-The two 48-bit addresses and the 16-bit protocol field occupy 112 bits.
-For an Ethernet header starting at bit zero, focusing on \texttt{data}
-as \texttt{IPv4} therefore places the IPv4 header at bit 112.
-Offsets for fields within that header are relative to this position.
-The design permits at most one \texttt{any} field per packet type.
+For each policy, we must also use an \textsf{offset} type parameter. For example, if we have a policy \texttt{ip\_blacklist} that takes \texttt{IPv4} packets as input, we need to compile this policy for each concrete \texttt{offset}.
 
-% TODO: Describe the implemented checker and compiler, including supported syntax.
-% TODO: Add any completed soundness and semantic preservation arguments.
+We define a function $\textsf{compile}_{\text{offset}}: \mathrm{Typed\ NetKAT \to Untyped\ NetKAT}$ that compiles a typed NetKAT expression to an untyped NetKAT expression. The function is defined by the following rules.
+
+\[
+\textsf{compile}_{n,\Gamma} (\texttt{1}) := \texttt{1}
+\qquad
+\textsf{compile}_{n,\Gamma} (\texttt{0}) := \texttt{0}
+\]
+\[
+\textsf{compile}_{n,\Gamma} (f_i) := x[\textsf{base}_{n, \Gamma} (f_i) : \textsf{base}_{n, \Gamma} (f_i) + \textsf{sizeof}_\Gamma (f_i)]
+\]
+\[
+\textsf{compile}_{n,\Gamma} (f_i = v) := \textsf{compile}_{n,\Gamma} (f_i) = v
+\]
+\[
+\textsf{compile}_{n,\Gamma} (f_i \gets v) := \textsf{compile}_{n,\Gamma} (f_i) \gets v
+\]
+\[
+\textsf{compile}_{n,\Gamma} (p + q) := \textsf{compile}_{n,\Gamma} (p) + \textsf{compile}_{n,\Gamma} (q)
+\]
+\[
+\textsf{compile}_{n,\Gamma} (p \cdot q) := \textsf{compile}_{n,\Gamma} (p) \cdot \textsf{compile}_{n,\Gamma} (q)
+\]
+\[
+\textsf{compile}_{n,\Gamma} (\neg a) := \neg \textsf{compile}_{n,\Gamma} (a)
+\]
+\[
+\textsf{compile}_{n,\Gamma} (p^*) := (\textsf{compile}_{n,\Gamma} (p))^*
+\]
+\[
+\textsf{compile}_{n,\Gamma} (\textsf{dup}) := \textsf{dup}
+\]
+\[
+\textsf{compile}_{n,\Gamma} (f_i \textsf{ as T } \{ p \}) := \textsf{compile}_{n',\Gamma'} (p) \qquad n' = \textsf{base}_{n, \Gamma} (f_i), \quad \Gamma' = \Sigma(\textsf{T})
+\]
+
 \section{Evaluation}
 \subsection{Distinguishing protocol-specific queries}
 Table~\ref{tab:filters} gives the expected results of applying the
@@ -326,9 +360,14 @@ packets sent to an address from requests to resolve it. Named records
 make this distinction explicit in the fields available to each policy.
 The enclosing Ethernet policy still supplies the protocol test. Nested headers also show why a
 translation must retain layout information until it resolves field
-accesses. A future extension could use dependent types to connect
-the value of \texttt{ethtype} to the permitted interpretation of
-\texttt{data}, bringing protocol checks into the type system.
+accesses.
+
+We defer the refinement types proposed in our original plan to future
+work. For example, a refinement could record that a successful
+\texttt{ethtype = 0x0800} test selects IPv4 frames. A checker could
+then require this fact before allowing an IPv4 focus and invalidate
+it after an assignment to \texttt{ethtype}. In the current design,
+the programmer is responsible for that check.
 
 \section{Collaboration and AI Disclosure}
 We used ChatGPT for drafting, translation, and language revision.
