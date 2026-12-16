@@ -1,0 +1,18 @@
+packet Ethernet {
+  ethtype: bits[16]
+  data: any
+}
+packet IPv4 {
+  src_ip: ip4_addr
+  dst_ip: ip4_addr
+}
+packet ARP {
+  op: bits[16]
+  target_ip: ip4_addr
+}
+
+let to_host: Ethernet =
+  ethtype = 0x0800; data as IPv4 { dst_ip = 10.0.0.1 } in
+let asks_for_host: Ethernet =
+  ethtype = 0x0806; data as ARP { op = 1; target_ip = 10.0.0.1 } in
+to_host + asks_for_host

@@ -1,0 +1,5 @@
+(ocamllex lexer)
+(ocamlyacc parser)
+(library (name typed_netkat) (modules ast literal lexer parser compiler))
+(executable (name main) (modules main) (libraries typed_netkat))
+(test (name test) (modules test) (libraries typed_netkat) (deps examples/host.tnk))
