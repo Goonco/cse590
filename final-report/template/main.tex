@@ -40,8 +40,10 @@ the programmer to encode which fields apply to each protocol.
 We present Typed NetKAT, a design that represents Ethernet payloads
 as named records and lets a policy operate on one record at a time.
 We give a typing rule and packet-history semantics for this operation,
-show how to distinguish IPv4 and ARP traffic, and describe how a
-compiler can track field locations across nested headers.
+show how to distinguish IPv4 and ARP traffic, and present an OCaml
+compiler that translates typed policies into untyped NetKAT.
+The compiler resolves field names to bit positions at each use of
+a policy, so the same policy can operate at different header offsets.
 
 \end{abstract}
 
@@ -451,6 +453,66 @@ This completes the rule induction. Taking $u,v$ and $k$ empty in
 Equation~\eqref{eq:embedded-soundness} gives the theorem.
 \end{proof}
 
+\section{Compiler Artifact}
+The \texttt{compiler/} directory contains an OCaml implementation of
+the translation. It reads a Typed NetKAT program from a file or standard
+input and writes an untyped policy to standard output. To build the
+compiler, run the tests, and translate the Ethernet example, run the
+following commands from the repository root.
+\begin{verbatim}
+cd compiler
+dune build
+dune runtest
+dune exec ./main.exe -- --slices examples/host.tnk
+\end{verbatim}
+
+\subsection{Checking declarations and policies}
+The lexer and parser use \texttt{ocamllex} and \texttt{ocamlyacc}.
+A source program declares packet layouts and typed policies, then ends
+with a policy expression. In the Ethernet example, both references in
+the final union supply the same input type, \texttt{Ethernet}. If an
+expression accesses fields directly and several packet types are in
+scope, the user can specify the input with \verb|--type Ethernet|.
+
+The compiler scans each record in declaration order. It records the
+type and relative bit offset of each named field. Padding advances the
+offset without introducing a name. A field can itself have a previously
+declared packet type. If that packet ends in an \texttt{any} payload,
+its width is unknown, so it too must come last in the enclosing record.
+
+The checker implements a restricted form of the subtype premise in
+\textsc{T-Focus}. An \texttt{any} field admits any declared packet type.
+A named packet field admits only its declared type. Scalar fields
+cannot be focused. The checker validates each policy reference
+against the current input type and tracks whether an expression is a
+predicate. For example, negating a reference to a policy that assigns
+a field fails even when the assignment is hidden behind a binding.
+
+\subsection{Resolving offsets and emitting NetKAT}
+The compiler checks each binding once and retains its field offsets
+relative to the binding's input. A focus records a shift by the
+offset of the selected field. When emitting a policy reference, the
+compiler expands the binding at the current base offset, adding the
+shifts along the path to each field. This representation lets two
+uses share a checked policy even when they access different bits.
+
+The output targets the concrete syntax of KATch$^2$. By default the
+compiler emits one operation per bit, most significant bit first.
+For example, assigning 2 to a two-bit field at offset zero produces
+\verb|(x0 := 1 ; x1 := 0)|. Source equality uses \verb|=| and
+single-bit target tests use \verb|==|. With \verb|--slices|, the
+compiler groups consecutive bits of a field into a half-open range.
+For example, the first test of \texttt{to\_host} becomes
+\begin{verbatim}
+x[0..16] ~ 0b0000100000000000
+\end{verbatim}
+The two branches then test the same address at different offsets.
+The IPv4 destination starts after the 16-bit EtherType and 32-bit
+source address, giving \verb|x[48..80]|. The ARP target follows the
+EtherType and a 16-bit operation code, giving \verb|x[32..64]|.
+These offsets follow the abbreviated declarations in the example.
+A full wire layout would need to account for the omitted fields.
+
 \section{Evaluation}
 \subsection{Distinguishing protocol-specific queries}
 Table~\ref{tab:filters} gives the expected results of applying the
@@ -472,21 +534,44 @@ ARP reply targeting \texttt{10.0.0.1} & Drop & Drop \\
 \end{tabular}
 \end{table}
 
-Two changes to the ARP branch illustrate the boundary of static
-checking. Replacing \texttt{target\_ip} with \texttt{dst\_ip}
-introduces an undeclared field in the ARP context. Removing the
-EtherType test leaves the focus rule's premises unchanged because
-\texttt{data} still has type \texttt{any}. The programmer must
-therefore ensure that the selected interpretation matches the frame.
+We compiled two variants of \texttt{examples/host.tnk} to test the
+boundary of static checking. Replacing \texttt{target\_ip} with
+\texttt{dst\_ip} in the ARP branch produced the diagnostic
+\texttt{unknown field in ARP: dst\_ip}. Removing the ARP EtherType
+test compiled successfully. The resulting branch tested only the
+operation code and target address. Since \texttt{data} has type
+\texttt{any}, the programmer must still guard the interpretation
+of those bits.
 
-\subsection{Planned validation}
-We proposed testing whether the same typing rules handle several
-user-defined schemas, whether the checker distinguishes valid policies
-from invalid field accesses and compositions, and whether translated
-policies preserve packet histories. The nested Ethernet example gives
-a specific test for the last question. Updating an inner address should
-preserve the outer address after translation.
-% TODO: Replace the plan with actual cases, outcomes, and deviations.
+\subsection{Compiler regression tests}
+We ran \texttt{dune runtest} with OCaml 5.5.1 and Dune 3.24.2.
+All 10 comparisons against expected output strings and all 17
+rejection cases in \texttt{test.ml} passed. The output checks cover
+both emission modes, IPv4 prefixes, MAC addresses, padding, and a
+65-bit integer. The rejection cases include malformed input,
+out-of-range literals, invalid layouts, incompatible policy
+references, and negation of non-predicates.
+
+Two tests exercise the offset calculation directly. The first places
+two copies of a two-bit record side by side. Applying the same update
+to each copy writes bits 0 and 1 on the first use and bits 2 and 3
+on the second. The second test nests three frames, each with a
+two-bit address and a payload.
+\begin{verbatim}
+packet Frame { addr: bits[2] data: any }
+let p: Frame =
+  data as Frame { dup; data as Frame { addr := 3 } };
+  addr = 1 in p
+\end{verbatim}
+The compiler produces
+\begin{verbatim}
+((dup ; (x4 := 1 ; x5 := 1)) ; (x0 == 0 ; x1 == 1))
+\end{verbatim}
+The output keeps \texttt{dup} before both writes, updates only the
+innermost address, and tests the outer address after leaving focus.
+These checks compare generated syntax. They do not execute packet
+histories or run KATch$^2$ on the output. Table~\ref{tab:filters}
+therefore reports expected behavior under the semantics.
 
 \section{Related Work}
 NetKAT's equational theory and coalgebraic decision procedures support
@@ -518,8 +603,9 @@ the programmer is responsible for that check.
 
 \section{Collaboration and AI Disclosure}
 We used ChatGPT for drafting, translation, and language revision.
-We used Codex to prepare this report draft from our proposal and
-midterm update.
+We used Codex to draft and revise this report, implement the OCaml
+compiler, write and run regression tests, and check variants of the
+Ethernet example.
 % TODO: Specify each author's contributions, outside collaborators, and other AI use.
 
 \bibliographystyle{ACM-Reference-Format}
