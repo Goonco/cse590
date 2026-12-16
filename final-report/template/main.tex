@@ -281,7 +281,18 @@ aligning the bit offsets with the IEEE packet header definition.
 
 For each policy, we must also use an \textsf{offset} type parameter. For example, if we have a policy \texttt{ip\_blacklist} that takes \texttt{IPv4} packets as input, we need to compile this policy for each concrete \texttt{offset}.
 
-We define a function $\textsf{compile}_{n,\Gamma}: \mathrm{Typed\ NetKAT \to Untyped\ NetKAT}$ that compiles a typed NetKAT expression to an untyped NetKAT expression. The function is defined by the following rules.
+Let $N_0$ be the declared input packet type of a well-typed policy $p$.
+The initial field context is $\Gamma_0=\Sigma(N_0)$. The initial offset
+is zero because the input packet begins at the first bit of the bit
+string. We define top-level compilation by
+\[
+  \textsf{compile}(N_0,p) := \textsf{compile}_{0,\Sigma(N_0)}(p).
+\]
+Each focus operation updates the field context and offset for its
+inner policy to reflect the layout of the nested packet.
+
+The following rules define how $\textsf{compile}_{n,\Gamma}$ translates
+typed NetKAT expressions into untyped NetKAT expressions.
 
 \[
 \textsf{compile}_{n,\Gamma} (\texttt{1}) := \texttt{1}
@@ -328,10 +339,12 @@ and length under either interpretation. This condition applies also after
 updates and on every iteration. The programmer supplies the necessary
 protocol guards. As in NetKAT, $a$ in $\neg a$ ranges over predicates.
 
-Write $B_\Gamma(r)$ for the concatenation of the field encodings of
-packet $r$ in declaration order, including padding and payload bits.
-Extend $B_\Gamma$ pointwise to histories and by direct image to sets of
-histories. Write $C_{n,\Gamma}$ for $\mathsf{compile}_{n,\Gamma}$.
+$B_\Gamma(r)$ is the bit-string representation of the typed packet $r$
+under the layout specified by $\Gamma$. We concatenate the field
+encodings in declaration order, including padding and payload bits.
+For a history, $B_\Gamma$ encodes each packet separately and preserves
+their order. For a set of histories, it encodes each history in the set.
+Write $C_{n,\Gamma}$ for $\mathsf{compile}_{n,\Gamma}$.
 
 \begin{theorem}[Soundness]
 Suppose $\Gamma=\Sigma(N)$ and $\Gamma\vdash p:N\to N$.
@@ -341,6 +354,10 @@ For every nonempty history $h$ satisfying the assumptions above,
   = B_\Gamma(\llbracket p\rrbracket(h)).
 \]
 \end{theorem}
+
+In other words, running the compiled policy on the encoded input history
+produces the same set of histories as running the typed policy first
+and then encoding its results.
 
 \begin{proof}
 The premise of \textsc{T-Focus} runs a policy on a payload alone,
