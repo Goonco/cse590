@@ -1,43 +1,24 @@
 \subsection{Motivating Example (VLAN)}
 \label{sec:np-vlan}
 
-Consider the filter for IPv4 packets destined for \texttt{10.0.0.1}.
-On an untagged Ethernet link, the following policy in the NetKAT syntax
-of KATch\textsuperscript{2} implements the filter. We count bits from the
-start of the destination MAC address. The binding \verb|&x[a..b]| gives a
-name to the half-open range $[a,b)$.
-\begin{verbatim}
-let eth_type = &x[96..112] in
-let ip_dst   = &x[240..272] in
-let to_server = ip_dst ~ 10.0.0.1 in
-eth_type ~ 0x0800; to_server
-\end{verbatim}
+Consider the filter for IPv4 packets destined for \texttt{10.0.0.1}. Figure~\ref{fig:np-untagged} shows how to implement this filter on an untagged Ethernet link using the NetKAT syntax of KATch\textsuperscript{2}. We count bits from the start of the destination MAC address. The binding \verb|&x[a..b]| gives a name to the half-open range $[a,b)$.
 
-On a second link, every frame carries one IEEE 802.1Q VLAN tag. The
-operator adds a test for the tag protocol identifier (\texttt{0x8100})
-and moves the IPv4 EtherType test (\texttt{0x0800}) to the inner EtherType
-field~\citep{ianaether}. Both tests now read the correct bits, but the
-operator has left the original binding of \texttt{ip\_dst} in place.
+\begin{figure}[htbp]
+	\centering
+	\begin{minipage}{0.95\linewidth}
+		\begin{Verbatim}[
+				frame=single,
+				framesep=4pt,
+				framerule=0.5pt,
+				fontsize=\small,
+				gobble=3
+			]
+			let eth_type  = &x[96..112] in
+			let ip_dst    = &x[240..272] in
+			let to_server = ip_dst ~ 10.0.0.1 in
+			eth_type ~ 0x0800; to_server
+		\end{Verbatim}
+	\end{minipage}
+\end{figure}
 
-\begin{table}[ht]
-  \caption{IPv4 address ranges measured from the start of each frame.
-    The same 32 bits (in bold) change roles when the link adds a VLAN tag.}
-  \label{tab:np-offsets}
-  \centering
-  \begin{tabular}{lrrr}
-    \toprule
-    Frame & IPv4 starts at & Source address & Destination address \\
-    \midrule
-    Untagged     & 112 & [208, 240) & \textbf{[240, 272)} \\
-    One VLAN tag & 144 & \textbf{[240, 272)} & [272, 304) \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-The filter now accepts packets \emph{from} the server.
-Table~\ref{tab:np-offsets} shows why. The tag shifts the IPv4 header by
-exactly the width of one address. A tagged packet from \texttt{10.0.0.2}
-to \texttt{10.0.0.1} fails the test, while the reply passes it.
-Both fields hold 32-bit IPv4 addresses, so even a check of the field's
-width and value type would miss the error. The missing information is
-which frame layout the binding assumes.
+The filter now accepts packets \emph{from} the server. Table~\ref{tab:np-offsets} shows why. The tag shifts the IPv4 header by exactly the width of one address. A tagged packet from \texttt{10.0.0.2} to \texttt{10.0.0.1} fails the test, while the reply passes it. Both fields hold 32-bit IPv4 addresses, so even a check of the field's width and value type would miss the error. The missing information is which frame layout the binding assumes.
