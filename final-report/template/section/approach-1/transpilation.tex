@@ -29,7 +29,7 @@ packet IPv4 {
 
 the \texttt{src} field would map to \(x[n + 96 : n + 128]\). We can use the \texttt{\_} field to add padding bits we don't wish to model, aligning the bit offsets with the IEEE packet header definition.
 
-For each policy, we must also use an \textsf{offset} type parameter. For example, if we have a policy \texttt{ip\_blacklist} that takes \texttt{IPv4} packets as input, we need to compile this policy for each concrete \texttt{offset}.
+A policy such as \texttt{ip\_blacklist} can operate on an IPv4 header at several depths. The translation below takes the header's starting offset as a parameter. Our implementation delays resolving this offset until it emits the policy at each use site.
 
 Let $N_0$ be the declared input packet type of a well-typed policy $p$. The initial field context is $\Gamma_0=\Sigma(N_0)$. The initial offset is zero because the input packet begins at the first bit of the bit string. We define top-level compilation by
 \[
@@ -71,6 +71,15 @@ The following rules define how $\textsf{compile}_{n,\Gamma}$ translates typed Ne
 \[
 	\textsf{compile}_{n,\Gamma} (f_i \textsf{ as T } \{ p \}) := \textsf{compile}_{n',\Gamma'} (p) \qquad n' = \textsf{base}_{n, \Gamma} (f_i), \quad \Gamma' = \Sigma(\textsf{T})
 \]
+
+\subsubsection{OCaml implementation}
+The compiler uses \texttt{ocamllex} and \texttt{ocamlyacc} to parse packet declarations, policy bindings, and an entry policy. The \texttt{compile} function in \texttt{compiler.ml} processes declarations in source order. For each packet, \texttt{layout} records the type and relative bit offset of each named field. Padding advances the offset without introducing a name. A nested packet inherits its previously computed width. If that width is unknown, the compiler rejects any subsequent field because it cannot determine where that field starts.
+
+For each policy binding, \texttt{check} traverses the syntax tree once and stores the declared input type, a flag indicating whether the policy is a predicate, and an intermediate term. A reference must match the current input type. The flag lets the checker reject negation of an assignment even when the assignment is hidden behind a policy name.
+
+For a field test or assignment, \texttt{Literal.encode} checks the literal against the field type and converts it to bits. The checker stores the operation, bits, and relative offset in a \texttt{Slice} node. For a focus, it checks the body in the target packet's field context and wraps the result in a \texttt{Shift} node carrying the field's offset. A field with a named packet type permits only that type as the target, whereas an \texttt{any} field permits any declared packet type.
+
+The \texttt{render} function starts at offset zero and adds each \texttt{Shift} to the base for its subtree. At a \texttt{Slice}, it adds the field's relative offset and emits one NetKAT operation per bit. The \texttt{--slices} option prints each multi-bit operation as a single half-open range for inspection.
 
 \subsubsection{Soundness of Compilation}
 
