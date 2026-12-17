@@ -37,14 +37,16 @@ For example, an IPv4 destination and the target protocol address in
 an ARP request can name the same host but play different roles.
 Standard NetKAT gives every packet the same set of fields, leaving
 the programmer to encode which fields apply to each protocol.
-We present Typed NetKAT, a design that represents Ethernet payloads
+We present Typed NetKAT, a design that represents packet payloads
 as named records and lets a policy operate on one record at a time.
-We give a typing rule and packet-history semantics for this operation,
-show how to distinguish IPv4 and ARP traffic, and present an OCaml
-compiler that translates typed policies into untyped NetKAT.
-The compiler resolves field names to bit positions at each use of
-a policy, so the same policy can operate at different header offsets.
 
+We define the packet-history semantics of this operation and prove
+that compilation to NetKAT preserves histories when each selected
+payload admits the requested layout. Our OCaml compiler passed 10
+output checks and rejected all 17 invalid programs in our test suite.
+It caught an IPv4 field access inside an ARP policy but accepted an
+ARP policy missing its protocol guard. The programmer must still
+establish which protocol a payload carries.
 \end{abstract}
 
 \maketitle
@@ -74,6 +76,13 @@ to a policy. A new operation, which we call \emph{focus}, lets a policy
 work on a nested packet in its own field context. The programmer supplies
 the test that justifies interpreting the payload as that packet type.
 
+We define how focus reconstructs the enclosing packet at every step
+of a history. We then give a translation that computes field positions
+at each use of a policy and prove that it preserves histories under
+explicit layout assumptions. Finally, we implement the translation in
+OCaml and use the Ethernet example and nested records to test which
+errors the checker catches and which bit positions the compiler emits.
+
 \section{Background}
 Software-defined networking separates the control plane from the data
 plane. Interfaces such as OpenFlow expose switch-level forwarding
@@ -91,7 +100,11 @@ returns the empty set, and an assignment updates the current packet.
 The identity policy $1$ accepts its input unchanged. Union $p+q$
 collects the results of both policies, sequential composition $p;q$
 runs $q$ on each result of $p$, and $p^*$ permits zero or more
-iterations of $p$.
+iterations of $p$. The policy $0$ drops every input, and negation
+reverses the outcome of a predicate. The policy $\mathsf{dup}$ copies
+the current packet onto the front of the history. A subsequent
+assignment changes only the new head, preserving the previous packet
+as a record of the state before the update.
 
 \section{Tracking IPv4 and ARP Traffic}
 We model an Ethernet frame as a shared outer record. Its
@@ -514,6 +527,13 @@ These offsets follow the abbreviated declarations in the example.
 A full wire layout would need to account for the omitted fields.
 
 \section{Evaluation}
+Our proposal asked whether a single set of rules could check
+user-defined schemas and detect violations of packet invariants
+across policy compositions. We tested field access and policy
+compatibility by varying the declarations and policies while keeping
+the checker fixed. To test compilation, we compared the emitted
+operations with bit positions calculated from the declarations.
+
 \subsection{Distinguishing protocol-specific queries}
 Table~\ref{tab:filters} gives the expected results of applying the
 two filters independently. The first two inputs contain the same
@@ -573,6 +593,25 @@ These checks compare generated syntax. They do not execute packet
 histories or run KATch$^2$ on the output. Table~\ref{tab:filters}
 therefore reports expected behavior under the semantics.
 
+\subsection{Changes from the proposal and midterm}
+The results support the schema extensibility part of our hypothesis.
+The same rules handled Ethernet, IPv4, ARP, and the nested test
+records. The missing EtherType guard exposes a limit of the proposed
+safety claim. Field membership alone cannot establish a dependency
+between the value of one field and the layout of another. We deferred
+the proposed refinement analysis and the corresponding proof that
+well-typed policies preserve such invariants. Our compilation theorem
+assumes that every focus selects a valid layout, including after
+assignments and on later loop iterations.
+
+At the midterm we proposed treating a packet type as implicitly
+parameterized by its bit offset. The implementation keeps the offset
+in the translation and uses the packet name alone for policy type
+checking. This lets one binding apply to both fields of the pair
+in our tests. We also tightened the midterm restriction of at most
+one \texttt{any} field per record. It must come last because even a
+single unknown width prevents the compiler from locating later fields.
+
 \section{Related Work}
 NetKAT's equational theory and coalgebraic decision procedures support
 reasoning about policy behavior~\citep{anderson2014netkat,foster2015coalgebraic}.
@@ -585,6 +624,14 @@ Frenetic provides a predefined set of fields and handles selected
 protocol prerequisites when generating OpenFlow matches~\citep{freneticsoftware}.
 Typed NetKAT places field declarations in the policy language so that
 the same focus rule can apply to user-defined packet types.
+
+SafeP4 tracks which headers are valid along different control-flow
+paths~\citep{eichholz2019safep4}. The missing guard in our ARP
+example illustrates the difference between checking header validity
+and checking field membership. Once a programmer selects ARP, our
+checker can reject a reference to an IPv4 field. Establishing that
+the selected header is present would require additional information
+about the paths that reach the focus.
 
 \section{Conclusion and Future Work}
 A network carrying both IPv4 and ARP traffic needs to distinguish
@@ -601,12 +648,41 @@ then require this fact before allowing an IPv4 focus and invalidate
 it after an assignment to \texttt{ethtype}. In the current design,
 the programmer is responsible for that check.
 
+A second step is to test the implementation against the semantics.
+For small layouts, we could enumerate input packets and compare
+the encoded histories from a source interpreter with the histories
+of the emitted NetKAT programs. Starting with the nested
+\texttt{dup} example would test whether both the saved frame and
+the updated frame retain the outer address.
+
 \section{Collaboration and AI Disclosure}
-We used ChatGPT for drafting, translation, and language revision.
-We used Codex to draft and revise this report, implement the OCaml
-compiler, write and run regression tests, and check variants of the
-Ethernet example.
-% TODO: Specify each author's contributions, outside collaborators, and other AI use.
+We explored two ways to make NetKAT policies safe to reuse across
+packet layouts. We had no collaborators outside the course.
+
+\paragraph{Theo Ma.}
+Theo developed the focus syntax and typing rules presented in this
+report. She designed the compilation algorithm that tracks the bit
+offset of each nested header and worked on the proof that the
+translation preserves packet histories. She developed and tested the
+OCaml compiler evaluated above with the AI assistance described below.
+
+\paragraph{Matthew Song.}
+Matthew drafted the proposal and developed an alternative design
+based on intersection types. He specified when packet layouts can
+be combined, requiring each shared field to have the same type and
+bit range in every component. He also defined translation rules for
+KATch$^2$ and illustrated the need for layout checks with a VLAN
+example. Inserting a 32-bit tag moves the IPv4 source address into
+the range previously occupied by the destination address. Both
+addresses have the same type, so checking the field type alone
+misses the error.
+
+\paragraph{AI use.}
+We used ChatGPT to help complete the soundness proof and to assist
+with drafting, translation, and revision. We used ChatGPT's Codex
+coding agent to write the OCaml compiler implementation, develop
+and run the regression tests, check variants of the Ethernet example,
+and draft and revise this report.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
