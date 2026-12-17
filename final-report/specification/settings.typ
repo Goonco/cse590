@@ -1,9 +1,7 @@
 #let course-code = "CSE 590"
 #let course-name = "Advanced Programming Language"
-#let title = "Project Midterm Update"
+#let title = "NetPacKAT Specification"
 #let names = ("Matthew Song", "Theo Ma")
-#let emails = ("songkh@gmail.com", "jane@gmail.com")
-#let lang = "NetPacKAT"
 
 #let todo() = text(fill: red)[TODO]
 
@@ -27,7 +25,7 @@
 
 #let h4(title) = heading(
   level: 4,
-  numbering: (section, item, subitem, detail) => numbering("1.", detail),
+  numbering: (..args) => "•",
   title,
 )
 
@@ -39,7 +37,7 @@
 
   set page(
     paper: "us-letter",
-    margin: 1in,
+    margin: 0.5in,
     numbering: "1",
   )
 
@@ -53,25 +51,14 @@
   show heading.where(level: 3): set text(size: 12pt)
   show heading.where(level: 4): set text(size: 11pt)
 
-  show heading.where(level: 1): set block(above: 2.5em)
-  show heading.where(level: 1): set block(below: 1.5em)
-  show heading.where(level: 2): set block(above: 2.5em)
-  show heading.where(level: 2): set block(below: 1.5em)
-  show heading.where(level: 3): set block(above: 2.5em)
-  show heading.where(level: 3): set block(below: 1.5em)
-  show heading.where(level: 4): set block(above: 2.5em)
-  show heading.where(level: 4): set block(below: 1.5em)
+  show heading.where(level: 1): set block(above: 2em, below: 2em)
+  show heading.where(level: 2): set block(above: 2em, below: 2em)
+  show heading.where(level: 3): set block(above: 2em, below: 2em)
+  show heading.where(level: 4): set block(above: 2em, below: 2em)
 
   align(center)[
     #text(size: 17pt, weight: "bold")[#title]
-    #v(0.3em)
-    #course-code · #course-name \
-    #for (name, email) in names.zip(emails) [
-      #name (#email) \
-    ]
   ]
-
-  v(0.8em)
 
   body
 }

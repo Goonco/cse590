@@ -1,0 +1,59 @@
+% CSE 590 final project report template, Fall 2026: PACMPL format
+% (acmart, acmsmall), the same as the proposal and midterm update templates.
+% Build: latexmk -pdf main.tex
+% Citations go in references.bib; cite with \citet{key} or \citep{key}.
+
+\documentclass[acmsmall,screen,nonacm]{acmart}
+
+\citestyle{acmauthoryear}
+
+\begin{document}
+
+\title{Project Title}
+
+% One \author block per group member (up to three).
+\author{Student Name}
+\affiliation{%
+  \institution{University of Michigan}
+  \city{Ann Arbor}
+  \country{USA}}
+\email{uniqname@umich.edu}
+
+\begin{abstract}
+  A brief 1--2 paragraph summary of the project and its results.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+The problem you are addressing, why it matters, and a summary of your
+contributions.
+
+\section{Background}
+The state of the art and any technical preliminaries a reader from this
+course would need, e.g. \citet{winskel1993}.
+
+% Technical sections: organize and title these as appropriate for your
+% project (design, definitions, theorems and proofs, survey, ...).
+\section{Technical Section}
+The body of your work.
+
+\section{Evaluation}
+How you tested your hypotheses and what you found, including negative
+results and any deviations from your proposal and midterm update.
+
+\section{Related Work}
+A comparison with the most closely related prior work.
+
+\section{Conclusion and Future Work}
+What you learned, and what the next steps would be.
+
+\section{Collaboration and AI Disclosure}
+Collaborators outside the course, and any generative AI tools used in
+the project and in writing this report, consistent with the syllabus.
+For groups, what each member contributed.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}
