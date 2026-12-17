@@ -1,0 +1,23 @@
+\subsection{Approach 1 --- Typed NetKAT}
+\subsubsection{Distinguishing protocol-specific queries}
+Table~\ref{tab:filters} gives the expected results of applying the two filters independently. The first two inputs contain the same address in different headers. The third shows why the ARP branch also tests the operation code.
+\begin{table}[ht]
+	\caption{Expected filter results for frames mentioning \texttt{10.0.0.1}.}
+	\label{tab:filters}
+	\centering
+	\begin{tabular}{lll}
+		\toprule
+		Input                                   & \texttt{to\_host} & \texttt{asks\_for\_host} \\
+		\midrule
+		IPv4 destination \texttt{10.0.0.1}      & Accept            & Drop                     \\
+		ARP request targeting \texttt{10.0.0.1} & Drop              & Accept                   \\
+		ARP reply targeting \texttt{10.0.0.1}   & Drop              & Drop                     \\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+Two changes to the ARP branch illustrate the boundary of static checking. Replacing \texttt{target\_ip} with \texttt{dst\_ip} introduces an undeclared field in the ARP context. Removing the EtherType test leaves the focus rule's premises unchanged because \texttt{data} still has type \texttt{any}. The programmer must therefore ensure that the selected interpretation matches the frame.
+
+\subsubsection{Planned validation}
+We proposed testing whether the same typing rules handle several user-defined schemas, whether the checker distinguishes valid policies from invalid field accesses and compositions, and whether translated policies preserve packet histories. The nested Ethernet example gives a specific test for the last question. Updating an inner address should preserve the outer address after translation.
+% TODO: Replace the plan with actual cases, outcomes, and deviations.

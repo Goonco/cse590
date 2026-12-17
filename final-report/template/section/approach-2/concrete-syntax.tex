@@ -1,0 +1,46 @@
+\subsection{Concrete Syntax}
+\label{sec:np-concrete}
+
+We declare \texttt{to\_server} on \texttt{IPv4} alone and give its two
+callers different packet types. Each \texttt{packet} declaration lists
+fields in wire order. We group the two MAC addresses into \texttt{macs}
+and the IPv4 fields preceding the source address into \texttt{before\_src}.
+Their widths matter even though the policy never reads them. The two
+extra fields in \texttt{TaggedEthernet} hold the tag protocol identifier
+and the tag control information.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{verbatim}
+packet Ethernet {
+  macs: bits[96]  eth_type: bits[16]
+} in
+packet TaggedEthernet {
+  macs: bits[96]  tpid: bits[16]  tci: bits[16]  eth_type: bits[16]
+} in
+packet IPv4 {
+  before_src: bits[96]  ip_src: ip4_addr  ip_dst: ip4_addr
+} in
+
+let to_server : IPv4 = ip_dst ~ 10.0.0.1 in
+let untagged : Ethernet<IPv4> =
+  eth_type ~ 0x0800; (to_server as Ethernet<IPv4>)
+in
+let tagged : TaggedEthernet<IPv4> =
+  tpid ~ 0x8100; eth_type ~ 0x0800;
+  (to_server as TaggedEthernet<IPv4>)
+in
+tagged
+\end{verbatim}
+\end{minipage}
+
+The notation \verb|Ethernet<IPv4>| places the IPv4 header immediately
+after the Ethernet header. A \texttt{let} binding names a policy and
+declares its input layout. Within its body, \verb|~| tests a field and
+\verb|:=| updates one. The postfix operator \texttt{as} tells the checker
+where the caller intends to reuse a policy. The final identifier selects
+the policy for the tagged link. Changing that identifier to
+\texttt{untagged} selects the other link.
+
+The annotation determines where to read the EtherType. The test
+determines whether the frame passes. Removing the test would leave a
+well-typed policy that reads the same bits on non-IPv4 frames.

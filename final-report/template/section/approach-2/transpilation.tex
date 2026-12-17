@@ -1,0 +1,70 @@
+\subsection{Transpilation}
+\label{sec:np-transpilation}
+
+Within IPv4, \texttt{ip\_dst} occupies $[128,160)$. If we bound the field
+to the absolute range \verb|&x[128..160]| when translating
+\texttt{to\_server}, both callers would read the wrong bits. If we
+expanded the body before type checking, the checker would lose the
+distinction between the two declarations in Section~\ref{sec:np-typing}.
+We therefore check the original program, expand policy references, and
+only then assign bit ranges.
+
+\subsubsection{Resolving policy references}
+We traverse the bindings in order, keeping a map $\Delta$ from names to
+expanded policy bodies. At a binding for $x$ we replace each policy
+reference in the right-hand side with its definition from $\Delta$.
+We then store the result under $x$. This order preserves the meaning of
+earlier references even if a later binding reuses a name. The final
+identifier still selects a binding in the output program.
+
+For example, after expansion the last part of the tagged policy reads
+\begin{verbatim}
+(ip_dst ~ 10.0.0.1) as TaggedEthernet<IPv4>
+\end{verbatim}
+At this point \texttt{ip\_dst} is still a name. The enclosing
+\texttt{let} supplies the layout that will give it a position.
+
+\subsubsection{Lowering field accesses}
+Let $C_L$ translate an expanded policy under the layout $L$ of its
+enclosing binding. If $L(f)=(\beta,[a,b))$, we introduce a KATch\textsuperscript{2}
+alias $y$ for \verb|&x[a..b]|. We include both endpoints in its name so
+that the same source field can have several positions in one program.
+For a literal $\ell$ with encoding $u$ of at most $b-a$ bits, the key
+translation equations are
+\[
+\begin{aligned}
+  C_L(f\sim\ell) &= y\sim u, &
+  C_L(f:=\ell) &= y:=u, \\
+  C_L(\rho\ \mathsf{as}\ \tau') &= C_L(\rho).
+\end{aligned}
+\]
+The remaining operators translate recursively under the same $L$.
+The transpiler emits each alias before its first use and removes the
+packet declarations. For the tagged binding, the resulting fragment
+is shown below with literals written in their source notation.
+\begin{verbatim}
+let tpid_96_112      = &x[96..112] in
+let eth_type_128_144 = &x[128..144] in
+let ip_dst_272_304   = &x[272..304] in
+let tagged = tpid_96_112 ~ 0x8100; eth_type_128_144 ~ 0x0800;
+             ip_dst_272_304 ~ 10.0.0.1 in
+tagged
+\end{verbatim}
+
+Why can we erase \texttt{as}? The layout already measures every offset
+from the start of the frame. In the tagged binding it places
+\texttt{ip\_dst} at $144+128=272$. In the untagged binding the same
+lookup gives $112+128=240$. Adding the outer header width again at
+\texttt{as} would count it twice. This also explains the difference
+from focus in Typed NetKAT, where the compiler advances the current
+offset as it enters each field.
+
+The prototype checks the encoding and width of a literal during lowering.
+For example, \texttt{0x001} specifies twelve bits and fails for an
+eight-bit field, while decimal \texttt{1} fits. Consequently, a program
+can pass layout checking and still fail to translate. The checker also
+does not enforce a distinct literal type for \texttt{ip4\_addr}.
+For example, a binary literal can fit an address field without using
+dotted decimal notation. The layout rules prevent the accidental reuse
+of the untagged binding in Section~\ref{sec:np-vlan}, but they still
+rely on the programmer to supply the right schemas and protocol guards.

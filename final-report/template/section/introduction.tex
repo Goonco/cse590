@@ -1,0 +1,8 @@
+\section{Introduction}
+Consider a network operator tracking traffic for \texttt{10.0.0.1}. An ARP request asks which hardware address corresponds to that IP address~\citep{plummer1982arp}. An IPv4 packet destined for \texttt{10.0.0.1} carries traffic to the host. A reachability query that counts both as IPv4 traffic could mistake an attempt to resolve an address for a packet sent to that address.
+
+Standard NetKAT can express both queries. One encoding gives every packet an EtherType, an IPv4 destination, and an ARP target address. Under this encoding, even an ARP request has a value in the IPv4 destination field. A policy that tests only that field can therefore select an ARP request. The programmer must pair the address test with the appropriate protocol test and maintain that convention across composed policies.
+
+Typed NetKAT separates two questions. Which fields can a policy use once it selects a header? What establishes that the packet contains that header?
+
+The type system addresses the first question. A packet declaration determines the fields available to a policy. A new operation, which we call \emph{focus}, lets a policy work on a nested packet in its own field context. The programmer supplies the test that justifies interpreting the payload as that packet type.

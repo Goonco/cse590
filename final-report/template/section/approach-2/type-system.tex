@@ -1,0 +1,124 @@
+\subsection{Type System}
+\label{sec:np-typing}
+
+Consider two possible declarations of \texttt{to\_server}.
+Both bodies contain exactly the same test.
+\begin{verbatim}
+let to_server : Ethernet<IPv4> = ip_dst ~ 10.0.0.1 in ...
+let to_server : IPv4           = ip_dst ~ 10.0.0.1 in ...
+\end{verbatim}
+The first declaration commits the policy to an Ethernet header followed
+by IPv4. The second commits it only to IPv4. We want the checker to
+respect that choice even when the body reads just one field common to
+both layouts. This is why the checker treats a direct field access and a
+reference to a named policy differently.
+
+\subsubsection{Layouts and compatibility}
+Let $\Sigma$ map header names to schemas. For a simple packet type
+$\sigma$, read its fields in order from the outermost header inward,
+obtaining $f_1:\beta_1,\ldots,f_m:\beta_m$. Each header must be declared,
+and no field name may occur twice along the chain. The layout
+$L_\Sigma(\sigma)$ records the type and absolute bit range of each field.
+Writing $w(\mathsf{bits}[n])=n$ and $w(\mathtt{ip4\_addr})=32$, we have
+\[
+  a_i=\sum_{j<i} w(\beta_j), \qquad
+  L_\Sigma(\sigma)(f_i) =
+    \bigl(\beta_i,[a_i,a_i+w(\beta_i))\bigr).
+\]
+An intersection is well formed when its components are well formed and
+assign the same type and bit range to every shared field name. We then take the union of their
+layout maps. This gives each field name a unique interpretation. Two
+different names may still refer to overlapping bits.
+
+For example, write $E$, $V$, and $I$ for \texttt{Ethernet},
+\texttt{TaggedEthernet}, and \texttt{IPv4}. The intersection
+$E\langle I\rangle \mathbin{\&} V\langle I\rangle$ fails the check.
+Table~\ref{tab:np-offsets} gives two different ranges for the same
+\texttt{ip\_dst} field. The checker would have no way to choose between
+them at a direct use of that name.
+
+\subsubsection{Requirements of a policy}
+We use $\Gamma=(\Sigma,\Pi,\Theta)$, where $\Pi$ maps policy names to
+their declared packet types and $\Theta$ records which names denote
+predicates. The expression judgment $\Gamma\vdash e:\tau$ gives the type
+of the selected policy. For a policy body, we instead infer a pair
+\[
+  \Gamma\vdash\rho\Rightarrow(\widehat{\tau},F).
+\]
+Here $\widehat{\tau}$ collects the layouts required by named policies
+and explicit reinterpretations. The set $F$ collects field names that
+the enclosing layout still has to resolve. The following rules show
+where the two requirements originate.
+\[
+  \frac{}{\Gamma\vdash f\sim\ell\Rightarrow(\top,\{f\})}
+  \quad\textsc{PTest}
+  \qquad
+  \frac{\Pi(x)=\tau}{\Gamma\vdash x\Rightarrow(\tau,\varnothing)}
+  \quad\textsc{PVar}
+\]
+An assignment has the same requirements as a test. The policies $0$,
+$1$, and $\mathsf{dup}$ require neither fields nor named layouts.
+Iteration retains the requirements of its body. Negation does so as
+well, provided its operand is a predicate. For example, a named test
+can be negated, whereas a policy that assigns to a field cannot.
+
+Sequence and union both require a common layout for their operands.
+Even when the branches of a union have mutually exclusive guards, the
+checker must resolve field accesses in both. For $\circ\in\{\,;,+\}$ we use
+\[
+  \frac{
+    \Gamma\vdash\rho_1\Rightarrow(\widehat{\tau}_1,F_1)
+    \quad
+    \Gamma\vdash\rho_2\Rightarrow(\widehat{\tau}_2,F_2)
+    \quad
+    \mathsf{WF}_\Sigma(\widehat{\tau}_1\mathbin{\&}\widehat{\tau}_2)
+  }{
+    \Gamma\vdash\rho_1\circ\rho_2\Rightarrow
+    (\widehat{\tau}_1\mathbin{\&}\widehat{\tau}_2,F_1\cup F_2)
+  } .
+\]
+Here $\mathsf{WF}_\Sigma$ is the well-formedness check above, extended
+to accept $\top$ as the identity for intersection.
+
+\subsubsection{Using a policy at an inner header}
+For a binding $\mathsf{let}\ x:\tau=\rho\ \mathsf{in}\ e$, the checker
+first verifies that $\tau$ is well formed. Given the requirements of
+$\rho$, it then checks
+\[
+  \tau<:\widehat{\tau}
+  \qquad\text{and}\qquad
+  F\subseteq\operatorname{dom} L_\Sigma(\tau).
+\]
+If both checks succeed, the checker records $x$ at its declared type,
+updates its predicate status, and checks $e$ in the extended environment.
+
+To define subtyping, read a simple type as a sequence of header names.
+Each required sequence must be a \emph{prefix} of some sequence in the
+provided type. Thus $E\langle I\rangle<:E$. An Ethernet policy can read
+the initial header without knowing what follows it. An IPv4 policy
+cannot run directly on $E\langle I\rangle$ because $I$ is not a prefix.
+
+An explicit \texttt{as} permits the required sequence to start at an
+inner header. Write $\widehat{\tau}\preceq\tau$ if each sequence in
+$\widehat{\tau}$ occurs as a contiguous subsequence of some sequence
+in $\tau$. The rule checks all outstanding field names against the
+target and passes the target type on to the caller.
+\[
+  \frac{
+    \Gamma\vdash\rho\Rightarrow(\widehat{\tau},F)
+    \quad\mathsf{WF}_\Sigma(\tau)
+    \quad\widehat{\tau}\preceq\tau
+    \quad F\subseteq\operatorname{dom} L_\Sigma(\tau)
+  }{
+    \Gamma\vdash\rho\ \mathsf{as}\ \tau\Rightarrow(\tau,\varnothing)
+  }\quad\textsc{PAs}
+\]
+
+We can now trace the tagged branch in Section~\ref{sec:np-concrete}.
+The reference to \texttt{to\_server} requires $I$. Since $I$ occurs
+inside $V\langle I\rangle$, \textsc{PAs} yields
+$(V\langle I\rangle,\varnothing)$. The two outer tests contribute the
+field names $\{\mathtt{tpid},\mathtt{eth\_type}\}$. The declared layout
+of \texttt{tagged} supplies both fields and satisfies the new requirement.
+Had we declared \texttt{to\_server} on $E\langle I\rangle$, even an
+explicit \texttt{as} would fail. The sequence $E,I$ never occurs in $V,I$.

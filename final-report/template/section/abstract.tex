@@ -1,0 +1,13 @@
+\begin{abstract}
+	An Ethernet network carries packets with different header layouts.
+	For example, an IPv4 destination and the target protocol address in
+	an ARP request can name the same host but play different roles.
+	Standard NetKAT gives every packet the same set of fields, leaving
+	the programmer to encode which fields apply to each protocol.
+	We present Typed NetKAT, a design that represents Ethernet payloads
+	as named records and lets a policy operate on one record at a time.
+	We give a typing rule and packet-history semantics for this operation,
+	show how to distinguish IPv4 and ARP traffic, and describe how a
+	compiler can track field locations across nested headers.
+
+\end{abstract}

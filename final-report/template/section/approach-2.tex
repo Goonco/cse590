@@ -1,0 +1,19 @@
+\section{Approach 2 --- NetPacKAT}
+\label{sec:netpackat}
+
+In Typed NetKAT, a programmer selects a field such as \texttt{data} and
+uses \emph{focus} to run a policy on its contents. Now suppose the programmer
+already has an IPv4 policy and wants to use it on two links that carry IPv4
+at different offsets. What must the policy say about the headers that
+precede it?
+
+In NetPacKAT, we let the policy name just the headers it needs. The caller
+supplies the enclosing layout. The type checker verifies that the required
+headers occur in that layout. The transpiler then computes field positions
+separately at each use.
+
+\input{section/approach-2/vlan}
+\input{section/approach-2/concrete-syntax}
+\input{section/approach-2/abstract-syntax}
+\input{section/approach-2/type-system}
+\input{section/approach-2/transpilation}
