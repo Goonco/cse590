@@ -1,13 +1,7 @@
 \section{NetPacKAT}
 \label{sec:netpackat}
 
-In NetPacKAT, a policy declares which headers it needs. An IPv4
-destination filter can run on both tagged and untagged Ethernet frames
-if it requires only the IPv4 header. The type checker verifies that
-each caller supplies that header, and the transpiler locates the
-destination address in the caller's layout. Appendix~\ref{app:netpackat}
-gives the full grammar, typing rules, and translation to
-KATch\textsuperscript{2}.
+This section summarizes the NetPacKAT specification in the appendix. We use a single IPv4 filter to show how the type checker determines where a policy can be reused and how the transpiler locates its fields at each use. Appendix~\ref{app:netpackat} gives the full specification, including the grammar, typing rules, and translation to KATch\textsuperscript{2}.
 
 \input{section/approach-2/vlan}
 \input{section/approach-2/concrete-syntax}
