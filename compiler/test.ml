@@ -56,6 +56,7 @@ let () =
     ("x[0..65] ~ 0b1" ^ String.make 64 '0');
   expect "packet P { f:bits[2] } !f = 0X2 + dup; (f := 0)*"
     "(!(x[0..2] ~ 0b10) + (dup ; (x[0..2] := 0b00)*))";
+  expect "packet P { f:bits[1] } let p:P = f = 1 in !p" "!(x0 == 1)";
   List.iter reject
     [
       pair ^ "let p:Pair = update in p";
