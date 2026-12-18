@@ -1,17 +1,15 @@
 \subsection{Type System}
 \label{sec:np-typing}
 
-Consider two possible declarations of \texttt{to\_server}.
-Both bodies contain exactly the same test.
-\begin{verbatim}
+These two declarations of \texttt{to\_server} use the same test.
+\begin{Verbatim}[frame=single,fontsize=\small]
 let to_server : Ethernet<IPv4> = ip_dst ~ 10.0.0.1 in ...
 let to_server : IPv4           = ip_dst ~ 10.0.0.1 in ...
-\end{verbatim}
-The first declaration commits the policy to an Ethernet header followed
-by IPv4. The second commits it only to IPv4. We want the checker to
-respect that choice even when the body reads just one field common to
-both layouts. This is why the checker treats a direct field access and a
-reference to a named policy differently.
+\end{Verbatim}
+The first requires an Ethernet header followed by IPv4. The second
+requires only IPv4. A direct field test requires the field to exist,
+but a reference to a named policy carries its full declared layout,
+even when the body reads just one field.
 
 \subsubsection{Layouts and compatibility}
 Let $\Sigma$ map header names to schemas. For a simple packet type
@@ -25,17 +23,23 @@ Writing $w(\mathsf{bits}[n])=n$ and $w(\mathtt{ip4\_addr})=32$, we have
   L_\Sigma(\sigma)(f_i) =
     \bigl(\beta_i,[a_i,a_i+w(\beta_i))\bigr).
 \]
-An intersection is well formed when its components are well formed and
-assign the same type and bit range to every shared field name. We then take the union of their
-layout maps. This gives each field name a unique interpretation. Two
-different names may still refer to overlapping bits.
+For well-formed components, write $D_i=\operatorname{dom}L_\Sigma(\sigma_i)$.
+The compatibility check compares only names visible in both components.
+\[
+ \mathsf{Compat}_\Sigma(\sigma_i,\sigma_j)
+ \iff \forall f\in D_i\cap D_j,\quad
+ L_\Sigma(\sigma_i)(f)=L_\Sigma(\sigma_j)(f).
+\]
+An intersection is well formed if each component is well formed and
+every pair agrees on the type and bit range of each shared field name.
+The union of the layout maps then gives each name a unique meaning.
+Fields with different names may overlap.
 
-For example, write $E$, $V$, and $I$ for \texttt{Ethernet},
-\texttt{TaggedEthernet}, and \texttt{IPv4}. The intersection
-$E\langle I\rangle \mathbin{\&} V\langle I\rangle$ fails the check.
-Table~\ref{tab:np-offsets} gives two different ranges for the same
-\texttt{ip\_dst} field. The checker would have no way to choose between
-them at a direct use of that name.
+Write $E$, $V$, and $I$ for \texttt{Ethernet}, \texttt{TaggedEthernet},
+and \texttt{IPv4}. The checker rejects
+$E\langle I\rangle \mathbin{\&} V\langle I\rangle$ because a direct
+access to \texttt{ip\_dst} would have two possible bit ranges
+(Table~\ref{tab:np-offsets}).
 
 \subsubsection{Requirements of a policy}
 We use $\Gamma=(\Sigma,\Pi,\Theta)$, where $\Pi$ maps policy names to
@@ -45,10 +49,10 @@ of the selected policy. For a policy body, we instead infer a pair
 \[
   \Gamma\vdash\rho\Rightarrow(\widehat{\tau},F).
 \]
-Here $\widehat{\tau}$ collects the layouts required by named policies
-and explicit reinterpretations. The set $F$ collects field names that
-the enclosing layout still has to resolve. The following rules show
-where the two requirements originate.
+Named policies and explicit reinterpretations contribute layout
+requirements to $\widehat{\tau}$. The set $F$ contains the field names
+that the enclosing layout must resolve. A test contributes a field name,
+while a policy reference contributes its declared type.
 \[
   \frac{}{\Gamma\vdash f\sim\ell\Rightarrow(\top,\{f\})}
   \quad\textsc{PTest}
@@ -80,18 +84,33 @@ checker must resolve field accesses in both. For $\circ\in\{\,;,+\}$ we use
 Here $\mathsf{WF}_\Sigma$ is the well-formedness check above, extended
 to accept $\top$ as the identity for intersection.
 
-\subsubsection{Using a policy at an inner header}
-For a binding $\mathsf{let}\ x:\tau=\rho\ \mathsf{in}\ e$, the checker
-first verifies that $\tau$ is well formed. Given the requirements of
-$\rho$, it then checks
+\subsubsection{Checking a policy binding}
+A header declaration introduces a fresh name. A policy binding can
+shadow an earlier binding, so the checker must update both $\Pi$ and
+$\Theta$. Write $\Gamma[x:(\tau,\rho)]$ for the environment that
+assigns $x$ type $\tau$ and includes $x$ in $\Theta$ exactly when
+$\rho$ is a predicate in the original environment. For instance,
+rebinding a test name to an assignment prevents a later policy from
+negating that name.
 \[
-  \tau<:\widehat{\tau}
-  \qquad\text{and}\qquad
-  F\subseteq\operatorname{dom} L_\Sigma(\tau).
+\frac{
+ \begin{gathered}
+ \mathsf{WF}_\Sigma(\tau)\quad
+ \Gamma\vdash\rho\Rightarrow(\widehat\tau,F)\quad
+ \tau<:\widehat\tau\\
+ F\subseteq\operatorname{dom}L_\Sigma(\tau)\quad
+ \Gamma[x:(\tau,\rho)]\vdash e:\tau'
+ \end{gathered}
+}{
+ \Gamma\vdash\mathsf{let}\ x:\tau=\rho\ \mathsf{in}\ e:\tau'
+}\quad\textsc{ELet}
 \]
-If both checks succeed, the checker records $x$ at its declared type,
-updates its predicate status, and checks $e$ in the extended environment.
+For the IPv4 definition of \texttt{to\_server}, the direct test
+requires $(\top,\{\mathtt{ip\_dst}\})$. IPv4 supplies that field.
+Once bound, the name \texttt{to\_server} requires the declared IPv4
+header, even if another header also declares \texttt{ip\_dst}.
 
+\subsubsection{Using a policy at an inner header}
 To define subtyping, read a simple type as a sequence of header names.
 Each required sequence must be a \emph{prefix} of some sequence in the
 provided type. Thus $E\langle I\rangle<:E$. An Ethernet policy can read
@@ -101,8 +120,16 @@ cannot run directly on $E\langle I\rangle$ because $I$ is not a prefix.
 An explicit \texttt{as} permits the required sequence to start at an
 inner header. Write $\widehat{\tau}\preceq\tau$ if each sequence in
 $\widehat{\tau}$ occurs as a contiguous subsequence of some sequence
-in $\tau$. The rule checks all outstanding field names against the
-target and passes the target type on to the caller.
+in $\tau$. For example,
+\[
+ V\langle I\rangle\not<: I,\qquad
+ I\preceq V\langle I\rangle,\qquad
+ E\langle I\rangle\not\preceq V\langle I\rangle .
+\]
+In a tagged frame, IPv4 occurs after the outer header, so an IPv4
+policy needs an explicit \texttt{as}. The checker verifies that the
+target layout supplies all unresolved fields and requires the caller
+to provide that layout.
 \[
   \frac{
     \Gamma\vdash\rho\Rightarrow(\widehat{\tau},F)
@@ -114,11 +141,11 @@ target and passes the target type on to the caller.
   }\quad\textsc{PAs}
 \]
 
-We can now trace the tagged branch in Section~\ref{sec:np-concrete}.
-The reference to \texttt{to\_server} requires $I$. Since $I$ occurs
-inside $V\langle I\rangle$, \textsc{PAs} yields
-$(V\langle I\rangle,\varnothing)$. The two outer tests contribute the
-field names $\{\mathtt{tpid},\mathtt{eth\_type}\}$. The declared layout
-of \texttt{tagged} supplies both fields and satisfies the new requirement.
-Had we declared \texttt{to\_server} on $E\langle I\rangle$, even an
-explicit \texttt{as} would fail. The sequence $E,I$ never occurs in $V,I$.
+In the tagged branch of Section~\ref{sec:np-concrete},
+\texttt{to\_server} requires $I$. Since $I$ occurs inside
+$V\langle I\rangle$, \textsc{PAs} yields $(V\langle I\rangle,\varnothing)$.
+The declared layout of \texttt{tagged} meets this requirement and
+supplies the fields $\{\mathtt{tpid},\mathtt{eth\_type}\}$ used by the
+outer tests. If \texttt{to\_server} required $E\langle I\rangle$,
+the checker would reject the explicit \texttt{as} because $E,I$
+never occurs in $V,I$.

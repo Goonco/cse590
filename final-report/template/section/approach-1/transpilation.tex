@@ -13,19 +13,30 @@ Let $\textsf{sizeof}_\Gamma (f_i) = s_i$ and $\textsf{base}_{n, \Gamma} (f_i) = 
 
 For example, if we had an IPv4 header defined as
 
-\begin{verbatim}
-packet IPv4 {
-  _: bits[48]
-  flags: bits[3]
-  _: bits[13]
-  ttl: bits[8]
-  protocol: bits[8]
-  _: bits[16]
-  src: ip4_addr
-  dst: ip4_addr
-  data: any
-}
-\end{verbatim}
+\begin{figure}[htbp]
+	\centering
+	\begin{minipage}{0.95\linewidth}
+		\begin{Verbatim}[
+				frame=single,
+				framesep=4pt,
+				framerule=0.5pt,
+				fontsize=\small,
+				gobble=3
+			]
+			packet IPv4 {
+			  _: bits[48]
+			  flags: bits[3]
+			  _: bits[13]
+			  ttl: bits[8]
+			  protocol: bits[8]
+			  _: bits[16]
+			  src: ip4_addr
+			  dst: ip4_addr
+			  data: any
+			}
+		\end{Verbatim}
+	\end{minipage}
+\end{figure}
 
 the \texttt{src} field would map to \(x[n + 96 : n + 128]\). We can use the \texttt{\_} field to add padding bits we don't wish to model, aligning the bit offsets with the IEEE packet header definition.
 

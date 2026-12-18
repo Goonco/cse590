@@ -1,5 +1,15 @@
-% !TeX root = ../main.tex
 \begin{abstract}
-NetKAT provides an algebraic foundation for expressing and reasoning about network policies. However, its simplified packet model does not inherently capture protocol-dependent field relationships or application-specific packet invariants. Consequently, policies that are well-defined under NetKAT's semantics may still violate assumptions about packet structure, particularly through packet modifications and policy composition. To address these limitations, we propose Typed NetKAT, a schema-aware extension of NetKAT that integrates user-defined packet structures and constraints into static policy checking. First, we introduce a declarative packet abstraction that supports nominal field types and field dependencies independently of frontend-specific APIs. Second, we develop a compositional refinement type system that tracks how NetKAT operators transform packet invariants and verifies the compatibility of policy input and output contracts. Typed NetKAT translates well-typed policies into standard NetKAT through type erasure, enabling reuse of existing compilation infrastructure. We plan to implement a prototype and evaluate its schema extensibility, static error detection, and compilation compatibility.
-\end{abstract}
+	NetKAT models every packet as a record over the same finite set of
+	fields. In practice, the headers present in a packet determine both
+	which fields are meaningful and where they occur in its bit
+	representation. Reusing a policy across different packet layouts
+	can therefore cause it to inspect or modify unintended fields.
+	We explore two approaches to making packet structure explicit
+	through types in NetKAT. Typed NetKAT represents packets as named
+	records and introduces a \emph{focus} operation that allows a policy
+	to operate on a nested packet within its own field context.
+	NetPacKAT uses nested packet types and intersection types to express
+	and check the layout requirements of composed policies.
 
+	We implement both approaches and evaluate their ability to detect invalid field accesses and support policy reuse across different packet layouts. For Typed NetKAT, we define packet-history semantics and prove that compilation to untyped NetKAT preserves packet histories under explicit layout assumptions. For NetPacKAT, the prototype produces the expected typing results for all eight test programs, and the translations of all three accepted programs match their handwritten NetKAT references after desugaring. Both approaches enforce structural constraints on field accesses, but neither establishes that packet field values justify the assumed layout throughout policy execution. This limitation motivates the use of flow-sensitive refinement types.
+\end{abstract}

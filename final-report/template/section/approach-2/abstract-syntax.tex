@@ -20,20 +20,19 @@ distinct field names with types $\beta$.
           \mid \rho\ \mathsf{as}\ \tau .
 \end{aligned}
 \]
-We retain the spelling of decimal, binary, hexadecimal, and IPv4
-literals until translation, since leading zeros can affect the encoded
-width.
+We preserve the original spelling of decimal, binary, hexadecimal,
+and IPv4 literals until translation. Leading zeros in binary and
+hexadecimal literals count toward the encoded width.
 
-There are two ways to combine headers. \emph{Nesting} orders them on the
-wire. For instance, $H\langle A\rangle$ places $A$ after $H$.
-\emph{Intersection} combines requirements on the same bits. In
-$H\langle A\rangle \mathbin{\&} H\langle B\rangle$, both views start
-at bit zero and share a single copy of $H$. If $H$ occupies eight bits,
-both $A$ and $B$ begin at bit eight. A policy can therefore refer to
-fields in either view, subject to the compatibility check below.
+\emph{Nesting} specifies wire order. In $H\langle A\rangle$, $A$
+immediately follows $H$. An \emph{intersection} gives several views
+of the same bits. In $H\langle A\rangle \mathbin{\&} H\langle B\rangle$,
+both views start at bit zero and share one copy of $H$. If $H$ occupies
+eight bits, both $A$ and $B$ begin at bit eight. A policy may access
+fields from either view if the layouts are compatible.
 
 We represent an intersection as a finite set of simple packet types
-$\sigma$. Reordering or repeating a component has no effect. The empty
-set, written $\top$, serves internally as the absence of a named layout
-requirement. The programmer must supply a nonempty type for every
-\texttt{let} binding and every \texttt{as} target.
+$\sigma$, so order and repetition have no effect. The checker uses the
+empty set $\top$ internally when a policy requires no named layout.
+Every \texttt{let} binding and \texttt{as} target must specify a
+nonempty type.

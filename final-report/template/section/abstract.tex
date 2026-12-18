@@ -1,13 +1,5 @@
 \begin{abstract}
-	An Ethernet network carries packets with different header layouts.
-	For example, an IPv4 destination and the target protocol address in
-	an ARP request can name the same host but play different roles.
-	Standard NetKAT gives every packet the same set of fields, leaving
-	the programmer to encode which fields apply to each protocol.
-	We present Typed NetKAT, a design that represents Ethernet payloads
-	as named records and lets a policy operate on one record at a time.
-	We give a typing rule and packet-history semantics for this operation,
-	show how to distinguish IPv4 and ARP traffic, and describe how a
-	compiler can track field locations across nested headers.
+	NetKAT models every packet as a record over the same finite set of fields. In practice, the headers present in a packet determine both which fields are meaningful and where they occur in its bit representation. Reusing a policy across different packet layouts can therefore cause it to inspect or modify unintended fields. We explore two approaches to making packet structure explicit through types in NetKAT. Typed NetKAT represents packets as named records and introduces a \emph{focus} operation that allows a policy to operate on a nested packet within its own field context. NetPacKAT uses nested packet types and intersection types to express and check the layout requirements of composed policies.
 
+	We implement both approaches and evaluate their ability to detect invalid field accesses and support policy reuse across different packet layouts. For Typed NetKAT, we define packet-history semantics and prove that compilation to untyped NetKAT preserves packet histories under explicit layout assumptions. For NetPacKAT, the prototype produces the expected typing results for all eight test programs, and the translations of all three accepted programs match their handwritten NetKAT references after desugaring.
 \end{abstract}

@@ -1,6 +1,12 @@
 \subsection{Shared Limitations of Static Checking}
 
-Both approaches enforce structural constraints on packet accesses and policy composition. Typed NetKAT checks field accesses within the selected packet context, while NetPacKAT checks the compatibility of packet layout requirements.
+At the midterm, we planned to have the compiler infer the offset of
+each nested header. After the midterm, we pursued two designs for
+reusing policies across packet layouts. Theo Ma continued with Typed
+NetKAT, where each focus selects a field context and advances the
+offset. Matthew Song developed NetPacKAT, where the checker verifies
+that a policy's layout requirements are compatible with its caller's
+layout and the transpiler resolves field positions at each use.
 
 Both type systems are flow-insensitive with respect to packet field values. A successful test does not refine the typing environment, and an assignment does not update the static information available to subsequent policies.
 
