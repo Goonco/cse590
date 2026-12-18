@@ -22,6 +22,15 @@ let () =
      0b00001010000000000000000000000001) + (x[0..16] ~ 0b0000100000000110 ; \
      (x[16..32] ~ 0b0000000000000001 ; x[32..64] ~ \
      0b00001010000000000000000000000001)))";
+  expect
+    {|
+    packet IPv4 {
+      _: bits[72] protocol: bits[8] _: bits[16]
+      src: ip4_addr dst: ip4_addr payload: any
+    }
+    protocol = 4; payload as IPv4 { dst ~ 10.0.0.0/8 }
+  |}
+    "(x[72..80] ~ 0b00000100 ; x[288..296] ~ 0b00001010)";
   let pair =
     {|
     packet P { f: bits[2] } in
@@ -66,5 +75,6 @@ let () =
       "packet P { x:any } let unused:P = y = 1 in 1";
       "packet P { x:any } x as Missing {1}";
       "packet P { x:bits[1] } x := ";
+      "packet P { f:bits[1] } let p:P = f = 1 in !(p*)";
       "!dup";
     ]
